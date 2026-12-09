@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2>Choose a view</h2>
+  <ul>
+    <li><a href="/karthik{{ tok }}"><b>Investment head (Karthik)</b></a>: every trade with its reason and news link, rejected ideas, daily running cost, conditions history, emails, source trust and system health.</li>
+    <li><a href="/family/07{{ tok }}"><b>Family point of contact</b></a>: one family's share of the portfolio (Family 07 shown as the representative view).</li>
+    <li><a href="/owner{{ tok }}"><b>Owner (Mr Anand)</b></a>: one-screen summary of how the portfolio is doing.</li>
+  </ul>
+  <p class="note">The system trades on its own during US market hours (20:00–02:30 IST). Code enforces the committee's rules on every order: no stock above 10% of the portfolio, every position sold within three trading days, cash never runs out, and every trade linked to a specific news event.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+# Backup trigger only. The primary trigger is cron-job.org (every 2-3 min, reliable timing).
+# GitHub's scheduler can be late by several minutes; duplicate triggers are harmless (jobs are idempotent).
+# Repo -> Settings -> Secrets and variables -> Actions: add APP_URL and CRON_SECRET.
+name: cron-backup
+on:
+  schedule:
+    - cron: "*/10 * * * 1-6"
+  workflow_dispatch: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: fast tick
+        run: curl -fsS -m 70 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron/fast" || true
+      - name: think tick
+        run: curl -fsS -m 70 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron/think" || true

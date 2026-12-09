@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Anchorline · Owner summary{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set p = g.pilot %}
+<div class="card">
+  <div class="l note">Portfolio value</div>
+  <div class="big">{{ a.equity|money }} <span class="{{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}" style="font-size:22px">{{ a.pilot_ret_pct|pct }}</span></div>
+  <p>Same money in the S&amp;P 500: <b>{{ p.spy_ret_pct|pct }}</b> · difference <b>{{ p.excess_ret_pct|pct }}</b></p>
+</div>
+<div class="kpis">
+  <div class="kpi"><div class="l">Completed trades</div><div class="v">{{ p.completed }} / {{ p.target }}</div></div>
+  <div class="kpi"><div class="l">Beat the market</div><div class="v">{{ '—' if p.hit_rate is none else '%.0f%%'|format(p.hit_rate) }}</div></div>
+  <div class="kpi"><div class="l">Open positions</div><div class="v">{{ p.open }}</div></div>
+  <div class="kpi"><div class="l">Cash</div><div class="v">{{ '%.0f'|format(a.cash_pct) }}%</div></div>
+  <div class="kpi"><div class="l">Worst dip</div><div class="v">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div></div>
+  <div class="kpi"><div class="l">Rule breaches</div><div class="v {{ 'pos' if p.breaches == 0 else 'neg' }}">{{ p.breaches }}</div></div>
+</div>
+<div class="card"><h2>Progress</h2>{% include "_chart.html" %}</div>
+<div class="card">
+  <p>Best trade: {% if p.best %}<b>{{ p.best.ticker }}</b> {{ p.best.pnl_usd|money }}{% else %}—{% endif %} · Worst trade: {% if p.worst %}<b>{{ p.worst.ticker }}</b> {{ p.worst.pnl_usd|money }}{% else %}—{% endif %}</p>
+  <p class="note">Largest possible single-stock exposure is 10% of the portfolio, and every position has a stop-loss, so no single decision can wipe out the portfolio.</p>
+</div>
+{% endblock %}

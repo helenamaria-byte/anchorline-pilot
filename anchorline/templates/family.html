@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Anchorline · {{ fam.name }}{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set share = fam.share_pct / 100 %}
+{% set start_val = g.pilot.start_equity * share %}{% set now_val = a.equity * share %}
+<div class="card">
+  <h2>{{ fam.name }} — your share of the pilot portfolio</h2>
+  <p class="note">Illustrative: your family's share is assumed to be {{ fam.share_pct }}% of the practice portfolio. This view shows only your family's portion.</p>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Your share today</div><div class="v">{{ now_val|money }}</div></div>
+    <div class="kpi"><div class="l">At the start</div><div class="v">{{ start_val|money }}</div></div>
+    <div class="kpi"><div class="l">Change</div><div class="v {{ 'pos' if now_val >= start_val else 'neg' }}">{{ (now_val - start_val)|money }} ({{ a.pilot_ret_pct|pct }})</div></div>
+    <div class="kpi"><div class="l">The wider market (S&amp;P 500)</div><div class="v">{{ g.pilot.spy_ret_pct|pct }}</div></div>
+  </div>
+  {% if usd_inr %}<p class="note">≈ ₹{{ '{:,.0f}'.format(now_val * usd_inr) }} at an assumed ₹{{ usd_inr }} per US dollar.</p>{% endif %}
+</div>
+
+<div class="card"><h2>What your share currently holds</h2><div class="scroll"><table>
+<tr><th>Company</th><th>Your portion</th><th>So far</th><th>Why we bought it</th></tr>
+{% for t in g.open %}<tr><td><b>{{ t.ticker }}</b> {{ t.company or '' }}</td><td>{{ ((t.market_value or 0) * share)|money }}</td>
+<td class="{{ 'pos' if (t.unrealized_pct or 0) >= 0 else 'neg' }}">{{ t.unrealized_pct|pct }}</td><td>{{ t.thesis }} <a href="{{ t.source_url }}" target="_blank" rel="noopener">Source</a></td></tr>
+{% else %}<tr><td colspan="4" class="note">Nothing held right now; your share is in cash.</td></tr>{% endfor %}
+<tr><td>Cash</td><td>{{ (a.cash * share)|money }}</td><td></td><td class="note">Kept aside so the account never runs short.</td></tr>
+</table></div></div>
+
+<div class="card"><h2>Completed trades (your portion)</h2><div class="scroll"><table>
+<tr><th>Company</th><th>Held</th><th>Result for you</th><th>Why it was bought</th></tr>
+{% for t in g.closed_all|reverse %}<tr><td><b>{{ t.ticker }}</b></td><td>{{ t.entry_at_txt }} → {{ t.exit_at_txt }}</td>
+<td class="{{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ ((t.pnl_usd or 0) * share)|money }} ({{ t.ret_pct|pct }})</td><td>{{ t.thesis }}</td></tr>
+{% else %}<tr><td colspan="4" class="note">No completed trades yet.</td></tr>{% endfor %}
+</table></div></div>
+<p class="note">Every position is opened because of a specific news event and sold within three trading days. No single company is more than 10% of the portfolio.</p>
+{% endblock %}

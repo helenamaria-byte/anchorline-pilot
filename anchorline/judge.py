@@ -1,0 +1,243 @@
+"""The analyst: triage (cheap model, batched) -> market pre-checks (code) -> thesis (strong model)
+-> verification (code) -> a scored proposal or a logged rejection.
+
+Bounded research loop per candidate: at most one article fetch, one market-data pull, one related-news
+check and one thesis call. Nothing here places orders.
+"""
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import insert, select, update
+
+from . import conditions as cmod
+from . import db, learning, llm
+from .alpaca import Alpaca
+from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
+from .news import check_url
+from .prompts import (PROMPT_VERSION, THESIS_SYSTEM, TRIAGE_SYSTEM, ThesisOut, TriageOut, total_score)
+from .textutil import html_to_text, quote_in_text, truncate
+from .timeutil import fmt_et, iso, now_et, now_utc, parse_iso
+
+OK_EXCHANGES = {"NYSE", "NASDAQ", "ARCA", "AMEX", "BATS", "NYSEARCA"}
+TRIAGE_BATCH = 30
+
+
+def _set_news(nid: str, **v) -> None:
+    db.run(update(db.news_items).where(db.news_items.c.id == nid).values(**v))
+
+
+# ---------------- triage ----------------
+
+def triage_pending(deadline: float) -> int:
+    pending = db.rows(select(db.news_items).where(db.news_items.c.status == "pending_triage")
+                      .order_by(db.news_items.c.published_at).limit(TRIAGE_BATCH))
+    if not pending or time.time() > deadline:
+        return 0
+    lines = []
+    for r in pending:
+        lines.append(json.dumps({
+            "id": r["id"], "source": r["source_name"], "symbols": json.loads(r["symbols"]),
+            "headline": r["headline"], "summary": truncate(r["summary"] or (r["content"] or "")[:600], 600)}))
+    user = "<untrusted_news_items>\n" + "\n".join(lines) + "\n</untrusted_news_items>"
+    out, _ = llm.call_json("triage", "fast", TRIAGE_SYSTEM, user, TriageOut, ref=f"batch:{len(pending)}",
+                           prompt_version=PROMPT_VERSION)
+    if out is None:
+        for r in pending:  # fail closed, retry later, give up after 3 tries
+            att = (r["attempts"] or 0) + 1
+            _set_news(r["id"], attempts=att, status="error" if att >= 3 else "pending_triage",
+                      status_reason="triage model unavailable")
+        return 0
+    by_id = {i.id: i for i in out.items}
+    n = 0
+    for r in pending:
+        it = by_id.get(r["id"])
+        symbols = json.loads(r["symbols"])
+        if it is None:
+            _set_news(r["id"], status="triaged_out", status_reason="not returned by triage")
+            continue
+        ok = (it.candidate and it.direction == "up" and it.event_type in EVENT_TYPES
+              and it.ticker.upper() in [s.upper() for s in symbols])
+        _set_news(r["id"], status="candidate" if ok else "triaged_out", ticker=it.ticker.upper() or None,
+                  event_type=it.event_type, triage_json=it.model_dump_json(),
+                  status_reason=None if ok else f"triage: {it.event_type}/{it.direction}: {it.why}")
+        n += ok
+    return n
+
+
+# ---------------- analysis ----------------
+
+def market_context(alp: Alpaca, ticker: str) -> dict:
+    asset = alp.asset(ticker)
+    if not asset:
+        return {"error": "unknown asset"}
+    if not asset.get("tradable") or asset.get("exchange", "").upper() not in OK_EXCHANGES:
+        return {"error": f"not tradable on a major US exchange ({asset.get('exchange')})"}
+    snap = alp.snapshots([ticker]).get(ticker) or {}
+    bars = alp.daily_bars(ticker)
+    today = now_et().date().isoformat()
+    hist = [b for b in bars if b["t"][:10] < today]
+    if len(hist) < 5:
+        return {"error": "not enough price history"}
+    last20 = hist[-20:]
+    avg_dv = sum(b["c"] * b["v"] for b in last20) / len(last20)
+    prev_close = hist[-1]["c"]
+    trade = (snap.get("latestTrade") or {}).get("p")
+    quote = snap.get("latestQuote") or {}
+    day = snap.get("dailyBar") or {}
+    price = trade or quote.get("ap") or prev_close
+    ret_20d = (prev_close / hist[max(0, len(hist) - 21)]["c"] - 1) * 100
+    return {
+        "name": asset.get("name"), "exchange": asset.get("exchange"), "price": float(price),
+        "ask": float(quote.get("ap") or 0) or None, "prev_close": float(prev_close),
+        "today_open": float(day.get("o") or 0) or None,
+        "move_pct": (float(price) / float(prev_close) - 1) * 100,
+        "avg_dollar_volume": float(avg_dv), "return_20d_pct": ret_20d,
+        "today_volume_iex": day.get("v"),
+    }
+
+
+def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
+    base = dict(id=trade_id, news_id=r["id"], ticker=ticker, source_name=r["source_name"], source_url=r["url"],
+                published_at=r["published_at"], event_type=r.get("event_type"), headline=r["headline"],
+                status="rejected", stage=stage, reject_reason=reason, created_at=iso(now_utc()),
+                updated_at=iso(now_utc()))
+    base.update(extra)
+    db.try_insert(db.trades, base)
+
+
+def new_trade_id(ticker: str) -> str:
+    return f"T{now_et():%Y%m%d}-{ticker}-{uuid.uuid4().hex[:6]}"
+
+
+def analyse_one(alp: Alpaca, r: dict) -> str:
+    ticker = (r["ticker"] or "").upper()
+    tid = new_trade_id(ticker or "NA")
+    version, cond = cmod.current()
+    # 1. code pre-checks before spending on the strong model
+    ctx = market_context(alp, ticker)
+    if "error" in ctx:
+        _reject(tid, r, ticker, "precheck", ctx["error"])
+        return "rejected"
+    if ctx["price"] < cond.min_price:
+        _reject(tid, r, ticker, "precheck", f"price ${ctx['price']:.2f} below ${cond.min_price}", ref_price=ctx["price"])
+        return "rejected"
+    if ctx["avg_dollar_volume"] < cond.min_avg_dollar_volume:
+        _reject(tid, r, ticker, "precheck", f"illiquid: avg ${ctx['avg_dollar_volume']/1e6:.1f}M/day",
+                ref_price=ctx["price"], avg_dollar_volume=ctx["avg_dollar_volume"])
+        return "rejected"
+    if not (cond.min_move_pct <= ctx["move_pct"] <= cond.max_move_pct):
+        _reject(tid, r, ticker, "precheck", f"move since prior close {ctx['move_pct']:+.1f}% outside "
+                f"[{cond.min_move_pct}, {cond.max_move_pct}] (priced in or market disagrees)",
+                ref_price=ctx["price"], move_pct=ctx["move_pct"], avg_dollar_volume=ctx["avg_dollar_volume"])
+        return "rejected"
+    if ticker in {t.upper() for t in cond.blocked_tickers}:
+        _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
+        return "rejected"
+    alive, why = check_url(r["url"])
+    if not alive:
+        _reject(tid, r, ticker, "verify", f"news link not publicly reachable ({why})")
+        return "rejected"
+    text = r["content"] or r["summary"] or ""
+    if len(text) < 200:
+        try:
+            import httpx
+            with httpx.Client(timeout=12, follow_redirects=True,
+                              headers={"User-Agent": "Mozilla/5.0 (compatible; AnchorlinePilot/1.0)"}) as c:
+                text = html_to_text(c.get(r["url"]).text)
+        except Exception:
+            pass
+    if len(text) < 200:
+        _reject(tid, r, ticker, "verify", "no article text available to verify a quote")
+        return "rejected"
+    # 2. related news in the last 24h (conflicts)
+    try:
+        related = [f"{n.get('created_at','')[:16]} {n.get('headline','')}"
+                   for n in alp.news_for_symbol(ticker, now_utc() - timedelta(hours=24)) if f"alp:{n.get('id')}" != r["id"]][:8]
+    except Exception:
+        related = []
+    trust_key = learning.trust_key(r["source_name"], r.get("event_type") or "")
+    trust = learning.trust_for(trust_key)
+    user = (
+        f"Ticker: {ticker} ({ctx['name']}, {ctx['exchange']})\n"
+        f"Source: {r['source_name']} (learned trust {trust:.2f}); published {fmt_et(parse_iso(r['published_at']))}\n"
+        f"Link: {r['url']}\n"
+        f"Price context: last ${ctx['price']:.2f}, prior close ${ctx['prev_close']:.2f}, move {ctx['move_pct']:+.2f}%, "
+        f"20-day return {ctx['return_20d_pct']:+.1f}%, avg daily dollar volume ${ctx['avg_dollar_volume']/1e6:.0f}M\n"
+        f"Special rules in force (from the investment head): {cond.free_text_rules or 'none'}; "
+        f"blocked sectors: {cond.blocked_sectors or 'none'}\n"
+        f"Other headlines on {ticker} in last 24h:\n<untrusted_related>\n" + "\n".join(related) + "\n</untrusted_related>\n"
+        f"Headline: <untrusted_headline>{r['headline']}</untrusted_headline>\n"
+        f"<untrusted_article>\n{truncate(text, 9000)}\n</untrusted_article>"
+    )
+    out, cost = llm.call_json("thesis", "strong", THESIS_SYSTEM, user, ThesisOut, ref=r["id"],
+                              prompt_version=PROMPT_VERSION)
+    if out is None:
+        return "retry"
+    score = total_score(out.scores)
+    common = dict(company=out.company, sector=out.sector, quote=out.quote, thesis=out.thesis,
+                  scores_json=out.scores.model_dump_json(), score_total=score, trust_at_entry=trust,
+                  conditions_version=version, ref_price=ctx["price"], move_pct=ctx["move_pct"],
+                  avg_dollar_volume=ctx["avg_dollar_volume"], llm_cost_usd=cost, event_type=out.event_type)
+    # 3. verification by code: the model cannot invent tickers or quotes
+    problems = []
+    if out.ticker.upper() != ticker:
+        problems.append(f"model named {out.ticker} instead of {ticker}")
+    if not quote_in_text(out.quote, r["headline"] + " " + text):
+        problems.append("quoted sentence not found verbatim in the source")
+    if out.direction != "up":
+        problems.append(f"direction judged '{out.direction}'")
+    if out.event_type in FORBIDDEN_EVENT_TYPES or out.event_type not in cond.allowed_event_types:
+        problems.append(f"event type '{out.event_type}' not allowed")
+    if out.violates_condition:
+        problems.append(f"breaks a rule in force: {out.violation_note}")
+    if out.sector and out.sector.lower() in {s.lower() for s in cond.blocked_sectors}:
+        problems.append(f"sector {out.sector} blocked")
+    if problems:
+        _reject(tid, r, ticker, "verify", "; ".join(problems), **common)
+        return "rejected"
+    if score < cond.min_score:
+        _reject(tid, r, ticker, "score", f"score {score} below minimum {cond.min_score}", **common)
+        return "rejected"
+    reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "
+              f"[{r['source_name']}, {fmt_et(parse_iso(r['published_at']))}]: \"{out.quote.strip()}\" "
+              f"Link: {r['url']} . {out.thesis} Score {score}/100 "
+              f"(materiality {out.scores.materiality}, surprise {out.scores.surprise}, source {out.scores.source_quality}, "
+              f"mechanism {out.scores.mechanism}, price/volume {out.scores.price_volume}, risk {out.scores.risk_penalty}); "
+              f"source trust {trust:.2f}.")
+    db.try_insert(db.trades, dict(
+        id=tid, news_id=r["id"], ticker=ticker, source_name=r["source_name"], source_url=r["url"],
+        published_at=r["published_at"], headline=r["headline"], reason_text=reason, status="proposed",
+        created_at=iso(now_utc()), updated_at=iso(now_utc()), **common))
+    return "proposed"
+
+
+def analyse_candidates(alp: Alpaca, deadline: float, per_call_seconds: float = 35) -> dict:
+    stats = {"proposed": 0, "rejected": 0, "retry": 0}
+    while time.time() + per_call_seconds < deadline:
+        c = db.one(select(db.news_items).where(db.news_items.c.status == "candidate")
+                   .order_by(db.news_items.c.published_at.desc()).limit(1))
+        if not c:
+            break
+        # atomic claim so two overlapping ticks never analyse the same item
+        if db.run(update(db.news_items).where(db.news_items.c.id == c["id"])
+                  .where(db.news_items.c.status == "candidate").values(status="claimed")) != 1:
+            continue
+        try:
+            res = analyse_one(alp, c)
+        except llm.BudgetExceeded:
+            _set_news(c["id"], status="candidate")
+            raise
+        except Exception as e:
+            res = "retry"
+            db.log_event("warn", "analyse_error", f"{c['id']}: {e}")
+        if res == "retry":
+            att = (c["attempts"] or 0) + 1
+            _set_news(c["id"], attempts=att, status="error" if att >= 3 else "candidate")
+        else:
+            _set_news(c["id"], status="analysed", status_reason=res)
+        stats[res] += 1
+    return stats

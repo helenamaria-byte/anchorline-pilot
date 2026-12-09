@@ -116,6 +116,9 @@ def fake_thesis(*args, **kw):
 
 @pytest.fixture()
 def env(monkeypatch):
+    monkeypatch.setenv("PILOT_START", "2026-12-14")
+    monkeypatch.setenv("PILOT_END", "2026-12-18")
+    monkeypatch.setenv("TRADING_ENABLED", "true")
     reload()
     db.use_engine("sqlite:///:memory:")
     monkeypatch.setattr(judge.llm, "call_json", fake_thesis)

@@ -94,3 +94,15 @@ def test_report_builds_from_db(client):
     from anchorline.report import build_report
     subj, text = build_report("daily")
     assert "Daily report" in subj and "PORTFOLIO" in text and "CONDITIONS IN FORCE" in text
+
+
+def test_admin_endpoints_need_secret(client):
+    assert client.get("/api/admin/check").status_code in (401, 503)
+    assert client.post("/api/admin/lock-account").status_code in (401, 503)
+    assert client.get("/api/admin/evals").status_code in (401, 503)
+
+
+def test_eval_cases_load():
+    from evals.run_evals import all_cases
+    kinds = {k for k, _ in all_cases()}
+    assert kinds == {"email", "news"} and len(all_cases()) >= 28

@@ -1,6 +1,6 @@
 tests/
-evals/
 docs/
 scripts/
 *.db
 .env
+evals/results/

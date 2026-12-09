@@ -143,6 +143,36 @@ def cron_fast(request: Request):
     return JSONResponse(json.loads(json.dumps(fast_tick(), default=str)))
 
 
+@app.get("/api/admin/check")
+def admin_check(request: Request, send_test: int = 0):
+    """Same checks as scripts/check_setup.py, run with the deployed keys. Secret-protected; returns no secrets."""
+    _guard_cron(request)
+    from .selfcheck import run_checks
+
+    return JSONResponse(json.loads(json.dumps(run_checks(send_test=bool(send_test)), default=str)))
+
+
+@app.post("/api/admin/lock-account")
+def admin_lock_account(request: Request):
+    """Paper account: margin 1x, no shorting (same as scripts/setup_account.py)."""
+    _guard_cron(request)
+    from .selfcheck import lock_account
+
+    return JSONResponse(json.loads(json.dumps(lock_account(), default=str)))
+
+
+@app.get("/api/admin/evals")
+def admin_evals(request: Request, offset: int = 0, limit: int = 6):
+    """Run a slice of the LLM eval cases (keeps each call under the 60 s function limit)."""
+    _guard_cron(request)
+    import sys
+
+    sys.path.insert(0, str(BASE.parent))
+    from evals.run_evals import run_slice
+
+    return JSONResponse(run_slice(offset=offset, limit=min(limit, 8), workers=8))
+
+
 @app.api_route("/api/cron/think", methods=["GET", "POST"])
 def cron_think(request: Request):
     _guard_cron(request)

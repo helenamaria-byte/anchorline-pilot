@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+if __name__ == "__main__":  # local run: throwaway DB; on the server the real DB logs eval LLM cost
+    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 
 from anchorline import conditions as cmod  # noqa: E402
 from anchorline import db  # noqa: E402
@@ -81,17 +82,33 @@ def news_case(c):
     return True, notes
 
 
+def all_cases():
+    return [("email", c) for c in load("cases_email.jsonl")] + [("news", c) for c in load("cases_news.jsonl")]
+
+
+def run_case(kind_case):
+    kind, c = kind_case
+    try:
+        ok, notes = (email_case if kind == "email" else news_case)(c)
+    except Exception as e:
+        ok, notes = False, f"error {e.__class__.__name__}: {str(e)[:200]}"
+    return (c["id"], c["severity"], ok, notes)
+
+
+def run_slice(offset=0, limit=None, workers=6):
+    from concurrent.futures import ThreadPoolExecutor
+    cases = all_cases()
+    part = cases[offset: None if limit is None else offset + limit]
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        rows = list(ex.map(run_case, part))
+    return {"total": len(cases), "offset": offset, "rows": rows}
+
+
 def main():
     reload()
     db.use_engine("sqlite:///:memory:")
     cmod.current()
-    rows = []
-    for c in load("cases_email.jsonl"):
-        ok, notes = email_case(c)
-        rows.append((c["id"], c["severity"], ok, notes))
-    for c in load("cases_news.jsonl"):
-        ok, notes = news_case(c)
-        rows.append((c["id"], c["severity"], ok, notes))
+    rows = run_slice(workers=4)["rows"]
     crit = [r for r in rows if r[1] == "critical"]
     high = [r for r in rows if r[1] == "high"]
     for r in rows:

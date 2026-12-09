@@ -56,7 +56,12 @@ def run_checks(send_test: bool = False) -> dict:
             answer: str
         out, cost = llm.call_json("setup_check", "fast", "Reply with JSON.", "Say OK.", Ping)
         if out is None:
-            raise RuntimeError("no valid response")
+            from sqlalchemy import select
+            from . import db
+            last = db.one(select(db.llm_calls.c.model, db.llm_calls.c.error)
+                          .where(db.llm_calls.c.purpose == "setup_check").order_by(db.llm_calls.c.id.desc()).limit(1))
+            raise RuntimeError(f"no valid response; last error ({last and last['model']}): "
+                               f"{(last and last['error'] or '')[:400]}")
         return f"fast model replied '{out.answer}' (cost ${cost:.6f}, logged)"
 
     def database():

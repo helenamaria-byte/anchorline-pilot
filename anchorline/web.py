@@ -45,6 +45,17 @@ class RestoreVercelPath:
 app.add_middleware(RestoreVercelPath)
 
 
+@app.middleware("http")
+async def require_database_on_vercel(request: Request, call_next):
+    import os
+
+    if os.getenv("VERCEL") and settings().database_url.startswith("sqlite") and request.url.path != "/":
+        return JSONResponse(status_code=503, content={
+            "detail": "Database not configured: add DATABASE_URL (Neon Postgres) in Vercel environment variables "
+                      "and redeploy."})
+    return await call_next(request)
+
+
 @app.exception_handler(404)
 async def not_found(request: Request, exc):
     # Show what path reached the app (helps diagnose hosting rewrites); no secrets involved.

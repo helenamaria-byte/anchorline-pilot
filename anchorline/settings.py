@@ -114,7 +114,9 @@ def settings() -> Settings:
         strong_thinking_budget=_int_or_none("GEMINI_STRONG_THINKING_BUDGET", "1024"),
         daily_llm_budget_usd=float(_get("DAILY_LLM_BUDGET_USD", "10")),
         hosting_cost_per_day_usd=float(_get("HOSTING_COST_PER_DAY_USD", "0")),
-        database_url=_get("DATABASE_URL", "sqlite:///anchorline_local.db"),
+        # Neon's Vercel integration may name it differently; on Vercel a SQLite file cannot be written.
+        database_url=_get("DATABASE_URL") or _get("POSTGRES_URL") or _get("NEON_DATABASE_URL")
+        or _get("DATABASE_URL_UNPOOLED") or "sqlite:///anchorline_local.db",
         mail_address=_get("MAIL_ADDRESS"),
         mail_password=_get("MAIL_APP_PASSWORD"),
         imap_host=_get("IMAP_HOST", "imap.gmail.com"),

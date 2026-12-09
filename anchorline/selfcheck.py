@@ -46,7 +46,7 @@ def run_checks(send_test: bool = False) -> dict:
         missing = [m for m in (s.gemini_fast_model, s.gemini_strong_model) if m not in names]
         if missing:
             raise RuntimeError(f"configured model(s) not found: {missing}. Available: {gem[:15]}")
-        return f"{len(gem)} gemini models; fast={s.gemini_fast_model}, strong={s.gemini_strong_model}"
+        return f"fast={s.gemini_fast_model}, strong={s.gemini_strong_model}; available: {', '.join(sorted(gem))}"
 
     def gemini_call():
         from pydantic import BaseModel
@@ -61,7 +61,7 @@ def run_checks(send_test: bool = False) -> dict:
             last = db.one(select(db.llm_calls.c.model, db.llm_calls.c.error)
                           .where(db.llm_calls.c.purpose == "setup_check").order_by(db.llm_calls.c.id.desc()).limit(1))
             raise RuntimeError(f"no valid response; last error ({last and last['model']}): "
-                               f"{(last and last['error'] or '')[:400]}")
+                               f"{(last and last['error'] or '')[:900]}")
         return f"fast model replied '{out.answer}' (cost ${cost:.6f}, logged)"
 
     def database():

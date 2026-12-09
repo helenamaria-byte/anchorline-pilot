@@ -18,6 +18,7 @@ from .timeutil import et_day_start_utc_iso, iso, now_et, now_utc
 T = TypeVar("T", bound=BaseModel)
 _client = None
 _thinking_disabled: set[str] = set()
+_unavailable: set[str] = set()  # models that returned 404 (retired) in this process
 
 
 class BudgetExceeded(Exception):
@@ -42,7 +43,8 @@ def price(model: str, tokens_in: int, tokens_out: int) -> float:
     if p is None:
         p = next((v for k, v in prices.items() if model.startswith(k)), None)
     if p is None:
-        p = prices["gemini-2.5-pro"] if "pro" in model else prices["gemini-2.5-flash"]
+        from .settings import UNKNOWN_MODEL_PRICE
+        p = UNKNOWN_MODEL_PRICE
     return tokens_in / 1e6 * p[0] + tokens_out / 1e6 * p[1]
 
 
@@ -75,10 +77,17 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
     s = settings()
     if spend_today() >= s.daily_llm_budget_usd:
         raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
-    model = s.gemini_fast_model if kind == "fast" else s.gemini_strong_model
+    from .settings import FAST_FALLBACKS, STRONG_FALLBACKS
+
+    chain = [s.gemini_fast_model] + FAST_FALLBACKS if kind == "fast" else [s.gemini_strong_model] + STRONG_FALLBACKS
     budget = s.fast_thinking_budget if kind == "fast" else s.strong_thinking_budget
     total_cost = 0.0
-    for attempt in range(max_attempts):
+    attempt = 0
+    while attempt < max_attempts:
+        model = next((m for m in chain if m not in _unavailable), None)
+        if model is None:
+            return None, total_cost
+        attempt += 1
         cfg = dict(system_instruction=system, response_mime_type="application/json",
                    response_schema=schema, temperature=0.2)
         if budget is not None and model not in _thinking_disabled:
@@ -90,11 +99,16 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
         except Exception as e:  # transport / API error
             msg = str(e)
             _log(model, purpose, prompt_version, 0, 0, 0.0, ref, False, msg, time.time() - t0)
+            if "NOT_FOUND" in msg or "no longer available" in msg:
+                _unavailable.add(model)  # retired model: move to the next in the chain, free retry
+                attempt -= 1
+                continue
             if "thinking" in msg.lower() and model not in _thinking_disabled:
                 _thinking_disabled.add(model)  # model doesn't accept a thinking budget: retry without
+                attempt -= 1
                 continue
-            if attempt < max_attempts - 1:
-                time.sleep(2 ** attempt + random.random())
+            if attempt < max_attempts:
+                time.sleep(2 ** (attempt - 1) + random.random())
             continue
         um = resp.usage_metadata
         tin = (um.prompt_token_count or 0) if um else 0

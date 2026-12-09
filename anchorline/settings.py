@@ -31,14 +31,20 @@ def _date(name: str, default: str) -> date:
     return date.fromisoformat(_get(name, default))
 
 
-# USD per 1M tokens: [input, output]. VERIFY against Google's current price list
-# and override with GEMINI_PRICES_JSON if they differ.
+# USD per 1M tokens: [input, output], from ai.google.dev/gemini-api/docs/pricing (checked 2026-12-09).
+# gemini-3.6-flash is $0.75/$3.75 through 2026-12-31 (rises to $1.50/$7.50 in Jan 2027).
+# Override with GEMINI_PRICES_JSON if they differ. Unknown models are costed at UNKNOWN_MODEL_PRICE (deliberately high).
 DEFAULT_GEMINI_PRICES = {
+    "gemini-3.5-flash-lite": [0.30, 2.50],
+    "gemini-3.6-flash": [0.75, 3.75],
+    "gemini-3.5-flash": [1.50, 9.00],
     "gemini-2.5-flash": [0.30, 2.50],
-    "gemini-2.5-flash-lite": [0.10, 0.40],
     "gemini-2.5-pro": [1.25, 10.00],
-    "gemini-3-pro-preview": [2.00, 12.00],
 }
+UNKNOWN_MODEL_PRICE = [2.00, 12.00]
+# If a configured model is retired (404), the call moves down this list.
+FAST_FALLBACKS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"]
+STRONG_FALLBACKS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"]
 
 
 @dataclass(frozen=True)
@@ -107,8 +113,8 @@ def settings() -> Settings:
         live_feed=_get("ALPACA_LIVE_FEED", "iex"),
         history_feed=_get("ALPACA_HISTORY_FEED", "sip"),
         gemini_api_key=_get("GEMINI_API_KEY"),
-        gemini_fast_model=_get("GEMINI_FAST_MODEL", "gemini-2.5-flash"),
-        gemini_strong_model=_get("GEMINI_STRONG_MODEL", "gemini-2.5-pro"),
+        gemini_fast_model=_get("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"),
+        gemini_strong_model=_get("GEMINI_STRONG_MODEL", "gemini-3.6-flash"),
         gemini_prices=prices,
         fast_thinking_budget=_int_or_none("GEMINI_FAST_THINKING_BUDGET", "0"),
         strong_thinking_budget=_int_or_none("GEMINI_STRONG_THINKING_BUDGET", "1024"),

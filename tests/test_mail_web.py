@@ -78,6 +78,13 @@ def test_family_view_shows_only_its_share(client):
     assert "6.5%" in r.text and "Family 01" not in r.text
 
 
+def test_vercel_rewrite_path_restored(client):
+    r = client.get("/api/index?__p=/family/07&t=x")
+    assert r.status_code == 200 and "Family 07" in r.text
+    assert client.get("/api/index?__p=/").status_code == 200
+    assert client.get("/api/index?__p=/health").json()["paper_only"] is True
+
+
 def test_cron_requires_secret(client):
     assert client.get("/api/cron/fast").status_code == 401
     assert client.get("/api/cron/fast", headers={"Authorization": "Bearer wrong"}).status_code == 401

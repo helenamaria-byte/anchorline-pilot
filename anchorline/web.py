@@ -23,6 +23,28 @@ templates.env.filters["tojson_safe"] = lambda x: json.dumps(x, default=str)
 app = FastAPI(title="Anchorline pilot", docs_url=None, redoc_url=None, openapi_url=None)
 
 
+class RestoreVercelPath:
+    """vercel.json rewrites every URL to /api/index?__p=<original path>. Put the original path back."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            from urllib.parse import parse_qsl, urlencode
+
+            pairs = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
+            orig = [v for k, v in pairs if k == "__p"]
+            if orig:
+                path = "/" + orig[0].lstrip("/")
+                rest = urlencode([(k, v) for k, v in pairs if k != "__p"])
+                scope = dict(scope, path=path, raw_path=path.encode(), query_string=rest.encode())
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(RestoreVercelPath)
+
+
 @app.exception_handler(404)
 async def not_found(request: Request, exc):
     # Show what path reached the app (helps diagnose hosting rewrites); no secrets involved.

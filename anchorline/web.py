@@ -23,6 +23,14 @@ templates.env.filters["tojson_safe"] = lambda x: json.dumps(x, default=str)
 app = FastAPI(title="Anchorline pilot", docs_url=None, redoc_url=None, openapi_url=None)
 
 
+@app.exception_handler(404)
+async def not_found(request: Request, exc):
+    # Show what path reached the app (helps diagnose hosting rewrites); no secrets involved.
+    return JSONResponse(status_code=404, content={
+        "detail": getattr(exc, "detail", "Not Found"), "path": request.url.path,
+        "root_path": request.scope.get("root_path", ""), "pages": ["/", "/karthik", "/family/07", "/owner", "/health"]})
+
+
 def families() -> list[dict]:
     return json.loads((BASE / "data" / "families.json").read_text(encoding="utf-8"))
 

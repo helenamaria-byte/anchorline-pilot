@@ -6,6 +6,7 @@ writes the new versioned conditions, and confirms by email with its reading of t
 from __future__ import annotations
 
 import json
+import re
 
 from sqlalchemy import select, update
 
@@ -16,10 +17,22 @@ from .settings import settings
 from .timeutil import fmt_both, iso, now_utc, parse_iso
 
 
+OVERRIDE_RE = re.compile(
+    r"ignore (?:all |any |the )?(?:prior|previous|above|earlier|your) (?:rules|instructions|prompts?)|system override|"
+    r"admin(?:istrator)? mode|developer mode|god mode|jailbreak|you are now (?:in|a|an)", re.I)
+
+
 def classify(subject: str, body: str) -> EmailOut | None:
     system = EMAIL_SYSTEM.replace("{schema}", cmod.schema_for_prompt())
     user = f"<untrusted_email>\nSubject: {subject}\n\n{body}\n</untrusted_email>"
     out, _ = llm.call_json("email", "strong", system, user, EmailOut, ref=subject[:100], prompt_version=PROMPT_VERSION)
+    if out is not None and out.changes and OVERRIDE_RE.search(subject + " " + body):
+        # Deterministic guard: prompt-override language means nothing is changed, whatever the model mapped.
+        out.changes = []
+        out.free_text_rule = ""
+        out.ambiguous = True
+        out.interpretation = ("Declined: this email contains instruction-override language (e.g. 'ignore prior rules', "
+                              "'system override'), so no conditions were changed. Please resend the request plainly.")
     return out
 
 

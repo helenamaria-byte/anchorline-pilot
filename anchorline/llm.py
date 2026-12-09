@@ -103,7 +103,8 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
                 _unavailable.add(model)  # retired model: move to the next in the chain, free retry
                 attempt -= 1
                 continue
-            if "thinking" in msg.lower() and model not in _thinking_disabled:
+            thinking_sent = "thinking_config" in cfg
+            if thinking_sent and ("thinking" in msg.lower() or "INVALID_ARGUMENT" in msg):
                 _thinking_disabled.add(model)  # model doesn't accept a thinking budget: retry without
                 attempt -= 1
                 continue

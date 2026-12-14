@@ -97,7 +97,13 @@ def countdown(cond) -> dict:
     left = [d for d in sessions if d > today]
     in_progress = today in sessions
     deadline = datetime.combine(s.pilot_end, datetime.strptime(cond.exit_sweep_et, "%H:%M").time(), ET)
-    return {"total": len(sessions), "left_after_today": len(left), "today_is_session": in_progress,
+    last_entry = datetime.combine(s.pilot_end, datetime.strptime(cond.last_day_entry_cutoff_et, "%H:%M").time(), ET)
+    now = now_utc()
+    return {"last_entry": last_entry, "entries_closed": now >= last_entry,
+            "last_entry_txt": f"{last_entry:%a %d %b %H:%M} ET ({last_entry.astimezone(IST):%H:%M} IST)",
+            "deadline_short": f"{deadline:%a %d %b %H:%M} ET ({deadline.astimezone(IST):%a %H:%M} IST)",
+            "entry_window": f"{cond.entry_start_et}–{cond.entry_cutoff_et} ET",
+"total": len(sessions), "left_after_today": len(left), "today_is_session": in_progress,
             "session_no": (sessions.index(today) + 1) if in_progress else None,
             "deadline": deadline, "deadline_txt": f"{deadline:%a %d %b %H:%M} ET / {deadline.astimezone(IST):%H:%M} IST",
             "started": today >= s.pilot_start, "ended": today > s.pilot_end}
@@ -323,6 +329,11 @@ def risk_view(g: dict, flags: dict) -> dict:
             "Paper account locked to 1× buying power; orders are also sized from cash, never borrowed money."),
         row("short", "No short selling", None, "disabled" if flags.get("no_shorting") or flags.get("shorting_enabled") is False else "check account",
             "long only", True, False, "Account configuration no_shorting = true, and the engine only ever sends buy-to-open orders."),
+        row("window", "Entry window", None, f"{cond.entry_start_et}–{cond.entry_cutoff_et} ET",
+            f"last day: no new buys after {cond.last_day_entry_cutoff_et} ET", True, False,
+            f"New positions are only opened between {cond.entry_start_et} and {cond.entry_cutoff_et} ET. On the final day "
+            f"(Fri {settings().pilot_end:%d %b}) the cutoff is {cond.last_day_entry_cutoff_et} ET, so nothing is bought that "
+            f"cannot be held at least briefly before the {cond.exit_sweep_et} ET sell-all."),
     ]
     kill = "armed"
     if day_pct <= -cond.daily_loss_halt_pct:
@@ -536,11 +547,26 @@ def curve(range_: str) -> dict:
     alp = _alp()
     if range_ in ("1D", "1W") and alp:
         try:
-            tf = "5Min" if range_ == "1D" else "1H"
+            tf = "5Min" if range_ == "1D" else "15Min"
             h = alp._req("GET", f"{alp.t}/v2/account/portfolio/history",
                          params={"period": range_, "timeframe": tf, "extended_hours": "false"})
             pts = [(ts, e) for ts, e in zip(h.get("timestamp") or [], h.get("equity") or []) if e]
-            if pts:
+            # The pilot account only exists from the pilot start: earlier marks are not this strategy.
+            pilot_open = datetime.combine(s.pilot_start, datetime.min.time(), tzinfo=ET).replace(hour=9, minute=30)
+            pts = [(ts, e) for ts, e in pts if ts >= pilot_open.timestamp()]
+            # Drop broker marks that contradict the account's own equity (cash-only account, kill switch at -6%):
+            # Alpaca has returned aggregated marks at double the real value for some timeframes.
+            live_eq = None
+            try:
+                live_eq = float(alp.account().get("equity") or 0) or None
+            except Exception:
+                pass
+            dropped = 0
+            if live_eq:
+                keep = [(ts, e) for ts, e in pts if abs(e / live_eq - 1) <= 0.25]
+                dropped = len(pts) - len(keep)
+                pts = keep
+            if len(pts) >= 2:
                 start = datetime.fromtimestamp(pts[0][0], tz=ET)
                 bars = alp.intraday_bars("SPY", start - timedelta(minutes=5), now_utc(), tf)
                 spy = {}
@@ -548,19 +574,31 @@ def curve(range_: str) -> dict:
                     t = parse_iso(b["t"])
                     spy[int(t.timestamp())] = b["c"]
                 keys = sorted(spy)
-                out, j, first_spy = [], 0, None
+                out, j = [], 0
                 for ts, e in pts:
                     while j + 1 < len(keys) and keys[j + 1] <= ts:
                         j += 1
-                    sp = spy[keys[j]] if keys and keys[j] <= ts + 300 else None
-                    first_spy = first_spy or sp
+                    sp = spy[keys[j]] if keys and keys[j] <= ts + 900 else None
                     out.append({"t": datetime.fromtimestamp(ts, tz=ET).strftime("%a %d %b %H:%M ET"),
                                 "equity": round(e, 2), "spy": sp})
+                # 1D is measured from the previous session's close, like every "today" figure on the site.
+                if range_ == "1D":
+                    prev_eq = float(h.get("base_value") or 0) or None
+                    day0 = start.date().isoformat()
+                    prev = [b for b in alp.daily_bars("SPY", days=10) if b["t"][:10] < day0]
+                    if prev_eq and live_eq and abs(prev_eq / live_eq - 1) > 0.25:
+                        prev_eq = None
+                    if prev:
+                        out.insert(0, {"t": "Previous close", "equity": round(prev_eq or out[0]["equity"], 2), "spy": prev[-1]["c"]})
+                first_spy = next((o["spy"] for o in out if o["spy"]), None)
                 base_e = out[0]["equity"]
                 for o in out:
                     o["spy_eq"] = round(o["spy"] / first_spy * base_e, 2) if o["spy"] and first_spy else None
-                return {"range": range_, "points": out, "base": base_e,
-                        "note": f"Alpaca portfolio history, {tf} marks; SPY rebased to the same starting value."}
+                note = (f"Alpaca portfolio history, {tf} marks, since the pilot began"
+                        + (" (measured from the previous close)" if range_ == "1D" else "")
+                        + "; SPY rebased to the same starting value."
+                        + (f" {dropped} broker mark(s) inconsistent with the account's equity were left out." if dropped else ""))
+                return {"range": range_, "points": out, "base": base_e, "note": note}
         except Exception as e:
             fallback_note = f"Intraday history unavailable ({str(e)[:80]}); showing daily closes."
         else:

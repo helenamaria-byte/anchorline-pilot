@@ -3,7 +3,7 @@
 <div class="chartbox">
   <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap">
     <span class="legend"><span><i style="background:var(--gold)"></i>Anchorline</span><span><i style="background:var(--cyan);height:0;border-top:2px dashed var(--cyan)"></i>S&amp;P 500</span></span>
-    <span class="mute" style="font-size:12.5px">Range <b id="pf-ret" style="font-weight:600">—</b> · S&amp;P <b id="pf-spy" style="font-weight:600">—</b> · Excess <b id="pf-ex" style="font-weight:600">—</b></span>
+    <span class="mute" style="font-size:12.5px"><span id="pf-lab">Range</span> <b id="pf-ret" style="font-weight:600">—</b> · S&amp;P <b id="pf-spy" style="font-weight:600">—</b> · Excess <b id="pf-ex" style="font-weight:600">—</b></span>
     <span class="x" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range. Nothing is interpolated or invented.">i</span>
     <div class="seg" id="rng" style="margin-left:auto">{% for r in ['1D','1W','PILOT'] %}<button data-r="{{ r }}" class="{{ 'on' if r == (default_range or 'PILOT') }}">{{ r }}</button>{% endfor %}</div>
   </div>
@@ -63,6 +63,8 @@ window.addEventListener('DOMContentLoaded',function(){
     }).catch(function(){document.getElementById('pf-load').style.display='none';document.getElementById('pf-note').textContent='Could not load chart data.';});
   }
   document.querySelectorAll('#rng button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#rng button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');load(b.dataset.r);};});
+  function lab(r){var l=document.getElementById('pf-lab');if(l)l.textContent={'1D':'Today','1W':'This week','PILOT':'Since start'}[r]||'Range';}
+  document.querySelectorAll('#rng button').forEach(function(b){b.addEventListener('click',function(){lab(b.dataset.r);});});lab(document.querySelector('#rng .on').dataset.r);
   load(document.querySelector('#rng .on').dataset.r);
 });
 </script>

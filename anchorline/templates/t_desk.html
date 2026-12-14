@@ -73,6 +73,7 @@
     </details>
   {% endfor %}
   </div>
+  <div style="text-align:center;padding:14px 0 6px"><button id="more" class="iconbtn" style="padding:0 16px;display:none" onclick="cap+=10;applyCap()"></button></div>
   {% else %}<div class="empty"><b>No opportunities in this window</b>Try a longer window: 72H, 7D or Pilot.</div>{% endif %}
   <div style="height:8px"></div>
 </div>
@@ -110,7 +111,17 @@
 {% endblock %}
 {% block scripts %}
 <script>
-var runIdeas=alFilter('ideas');
+var cap=10;
+function applyCap(){
+  var shown=[].filter.call(document.querySelectorAll('details.opp'),function(d){d.classList.remove('capped');return d.style.display!=='none';});
+  shown.forEach(function(d,i){if(i>=cap)d.classList.add('capped');});
+  var b=document.getElementById('more');if(!b)return;var left=shown.length-cap;
+  b.style.display=left>0?'':'none';b.textContent='Show '+Math.min(10,left)+' more · '+left+' remaining';
+  var c=document.querySelector('.filters .cnt');if(c)c.textContent='showing '+Math.min(cap,shown.length)+' of '+shown.length+' matching';
+}
+var runIdeas0=alFilter('ideas');
+var runIdeas=function(){if(runIdeas0)runIdeas0();cap=10;applyCap();};
+(function(){var f=document.querySelector('.filters[data-for="ideas"]');if(f){f.addEventListener('input',function(){cap=10;applyCap();});f.addEventListener('change',function(){cap=10;applyCap();});}applyCap();})();
 var stageNames={{ funnel|map(attribute='label')|list|tojson }};
 function pickStage(i,el){
   var inp=document.getElementById('reached_min');var on=el.classList.contains('on');

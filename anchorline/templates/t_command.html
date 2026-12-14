@@ -27,13 +27,18 @@
         <span class="x" data-x="Anchorline's return since the pilot start ({{ a.pilot_ret_pct|pct }}) minus the S&amp;P 500's return over the same period ({{ p.spy_ret_pct|pct }}, measured with SPY).">i</span>{% endif %}
       </div>
     </div>
+    <div class="keydates">
+      <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>New buys {{ cd.entry_window }} each session</span>
+      <span class="{{ 'mute' if cd.entries_closed else 'hl' }}"><b>Last new buy:</b> {{ cd.last_entry_txt }}{% if cd.entries_closed %} · closed{% endif %}</span>
+      <span><b>Everything sold by:</b> {{ cd.deadline_short }}</span>
+    </div>
     {% set default_range = '1D' %}{% set perf_bare = True %}{% set chart_h = 250 %}{% include "_t_perf.html" %}
   </div>
   <div class="side1" data-swap="side">
     <div><div class="l">Today</div><div class="v {{ 'pos' if a.day_pnl > 0 else ('neg' if a.day_pnl < 0 else '') }}">{{ a.day_pnl|spnl }}</div><div class="s">vs yesterday's close</div></div>
     <div><div class="l">Available cash <span class="x" data-x="Uninvested cash. The committee requires at least {{ c.min_cash_pct|round(0)|int }}% of the portfolio to stay in cash.">i</span></div><div class="v">{{ a.cash|usd0 }}</div><div class="s">{{ '%.0f'|format(a.cash_pct) }}% of portfolio · minimum {{ c.min_cash_pct|round(0)|int }}%</div></div>
     <div><div class="l">Open positions</div><div class="v">{{ p.open }}</div><div class="s">{% if p.pending %}{{ p.pending }} order{{ '' if p.pending == 1 else 's' }} waiting to fill{% else %}no orders waiting{% endif %}</div></div>
-    <div><div class="l">Trades completed <span class="x" data-x="Positions bought and then sold, out of the 20-trade pilot target. The target is a ceiling, not a quota: the system never lowers its bar to reach it.">i</span></div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px;font-weight:500"> of {{ p.target }}</span></div><div class="s">{{ cd.left_after_today }} session{{ '' if cd.left_after_today == 1 else 's' }} left · sell-all {{ cd.deadline.strftime('%a %H:%M') }} ET</div></div>
+    <div><div class="l">Trades completed <span class="x" data-x="Positions bought and then sold, out of the 20-trade pilot target. The target is a ceiling, not a quota: the system never lowers its bar to reach it.">i</span></div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px;font-weight:500"> of {{ p.target }}</span></div><div class="s">{{ cd.left_after_today }} session{{ '' if cd.left_after_today == 1 else 's' }} left after today</div></div>
   </div>
 </div>
 

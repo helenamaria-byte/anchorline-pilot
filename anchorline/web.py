@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from .settings import settings
 from .timeutil import ET, IST, fmt_both, fmt_et, now_utc, parse_iso
@@ -55,6 +57,21 @@ def _ago(x) -> str:
 
 
 templates.env.filters["ago"] = _ago
+# Privacy: no full email address is ever rendered on a dashboard page (they are public URLs).
+_EMAIL_RE = re.compile(r"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-])[A-Za-z0-9.-]*(\.[A-Za-z]{2,})\b")
+
+
+def _redact(v):
+    if isinstance(v, str) and not isinstance(v, Markup) and "@" in v:
+        return _EMAIL_RE.sub(lambda m: f"{m.group(1)}•••@{m.group(2)}•••{m.group(3)}", v)
+    return v
+
+
+templates.env.finalize = _redact
+templates.env.filters["redact"] = _redact
+
+# Display-only conversion for the family page; override with the USD_INR setting.
+REF_USD_INR, REF_USD_INR_DATE = 92.27, "mid-market, 14 Dec 2026"
 templates.env.filters["hm"] = lambda x: _dt(x).astimezone(ET).strftime("%H:%M") if _dt(x) else "—"
 templates.env.filters["dhm"] = lambda x: _dt(x).astimezone(ET).strftime("%d %b %H:%M") if _dt(x) else "—"
 templates.env.filters["ist"] = lambda x: _dt(x).astimezone(IST).strftime("%H:%M IST") if _dt(x) else "—"
@@ -140,7 +157,7 @@ def _ctx(request: Request, **kw):
     s = settings()
     tok = f"?t={s.dashboard_token}" if s.dashboard_token else ""
     return {"request": request, "tok": tok, "pilot_start": s.pilot_start, "pilot_end": s.pilot_end,
-            "now_txt": fmt_both(now_utc()), "usd_inr": s.usd_inr, "link": _link, **kw}
+            "now_txt": fmt_both(now_utc()), "usd_inr": s.usd_inr or REF_USD_INR, "usd_inr_note": (f"at ₹{s.usd_inr} per US dollar" if s.usd_inr else f"at a reference rate of ₹{REF_USD_INR} per US dollar ({REF_USD_INR_DATE})"), "link": _link, **kw}
 
 
 def _data():
@@ -364,7 +381,10 @@ def family(request: Request, fid: str = "07"):
     fam = next((f for f in families() if f["id"] == fid), None)
     if fam is None:
         raise HTTPException(status_code=404, detail="unknown family")
-    return templates.TemplateResponse(request, "family.html", _ctx(request, g=_data(), fam=fam))
+    from . import views
+
+    g = _data()
+    return templates.TemplateResponse(request, "family.html", _ctx(request, g=g, fam=fam, countdown=views.countdown(g["cond"])))
 
 
 @app.get("/health")

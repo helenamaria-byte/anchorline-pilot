@@ -48,8 +48,8 @@
     <div class="cell"><span class="mkt" id="mkt" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}" data-next-close="{{ clock.next_close or '' }}">
       {% if clock.error is defined %}<span class="dot down"></span>Market status unknown{% elif clock.is_open %}<span class="dot ok live"></span>US market open{% else %}<span class="dot idle"></span>US market closed{% endif %}<span class="mute" id="mktc"></span></span></div>
     <span class="sep hide-sm"></span>
-    <div class="cell hide-sm"><span class="l">New York</span><span class="v" id="clk-et">--:--</span></div>
-    <div class="cell hide-sm"><span class="l">Mumbai</span><span class="v" id="clk-ist">--:--</span></div>
+    <div class="cell hide-sm"><span class="l">New York</span><span class="v" id="clk-et">{{ g.now|hm }}</span></div>
+    <div class="cell hide-sm"><span class="l">Mumbai</span><span class="v" id="clk-ist">{{ (g.now|ist)[:5] }}</span></div>
     <div class="grow"></div>
     <div class="tools">
       <span class="pill {{ 'bad' if svc_down else ('warn' if svc_warn else 'ok') }} hide-md" title="Engine, broker, AI, database and email status"><span class="dot {{ 'down' if svc_down else ('warn' if svc_warn else 'ok') }}"></span>{{ 'Engine needs attention' if svc_down else ('Engine: watch' if svc_warn else 'All systems normal') }}<span class="mute" id="lasttick" data-at="{{ beats.fast.at or '' }}" style="font:11.5px var(--mono)">{{ beats.fast.at|ago }}</span></span>

@@ -5,11 +5,11 @@
   if(app&&localStorage.getItem('al_side')==='c') app.classList.add('collapsed');
   window.toggleSide=function(){app.classList.toggle('collapsed');localStorage.setItem('al_side',app.classList.contains('collapsed')?'c':'o');};
   // ---- clocks ----
-  function fmt(tz){return new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());}
+  function fmt(tz){try{var p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),h='',m='';p.forEach(function(x){if(x.type==='hour')h=x.value;if(x.type==='minute')m=x.value;});return (h==='24'?'00':h)+':'+m;}catch(e){return null;}}
   function dur(ms){if(ms<0)return'';var m=Math.floor(ms/60000),h=Math.floor(m/60);m=m%60;return h>=24?Math.floor(h/24)+'d '+(h%24)+'h':(h?h+'h ':'')+m+'m';}
   function tick(){
     var e=document.getElementById('clk-et'),i=document.getElementById('clk-ist');
-    if(e)e.textContent=fmt('America/New_York');if(i)i.textContent=fmt('Asia/Kolkata');
+    var fe=fmt('America/New_York'),fi=fmt('Asia/Kolkata');if(e&&fe)e.textContent=fe;if(i&&fi)i.textContent=fi;
     var mk=document.getElementById('mkt'),mc=document.getElementById('mktc');
     if(mk&&mc){var open=mk.dataset.open==='1',t=open?mk.dataset.nextClose:mk.dataset.nextOpen;
       if(t){var ms=new Date(t)-new Date();mc.textContent=ms>0?(open?' · closes in ':' · opens in ')+dur(ms):'';}}

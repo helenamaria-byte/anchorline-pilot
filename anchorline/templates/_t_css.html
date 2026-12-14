@@ -271,7 +271,11 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .hero .side1 .l{color:var(--mute);font-size:12.5px;display:flex;gap:6px;align-items:center}
 .hero .side1 .v{font:600 21px var(--disp);letter-spacing:-.02em;margin-top:2px}
 .hero .side1 .s{color:var(--ink2);font-size:12.5px}
-.hero .chartbox{margin-top:18px}
+.hero .chartbox{margin-top:16px}
+.keydates{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--line2);font-size:12.5px;color:var(--ink2)}
+.keydates span{display:inline-flex;align-items:center;gap:7px}
+.keydates b{color:var(--ink);font-weight:600}
+.keydates .hl b{color:var(--gold)}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
 .kpis>div{padding:4px 22px;border-left:1px solid var(--line2)}
 .kpis>div:first-child{border-left:0;padding-left:0}
@@ -308,6 +312,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 /* ======== Investment Desk v2 ======== */
 .opps{display:grid}
+.opp.capped{display:none}
 .opp{border-top:1px solid var(--line2)}
 .opp>summary{display:grid;grid-template-columns:44px minmax(150px,200px) minmax(0,1fr) 150px 22px;gap:16px;align-items:center;padding:14px 20px;transition:background .15s}
 .opp>summary:hover{background:rgba(255,255,255,.022)}

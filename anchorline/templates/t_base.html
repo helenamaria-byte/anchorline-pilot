@@ -38,10 +38,7 @@
     </div>
   </nav>
   <div class="sidefoot">
-    <div class="row"><span class="paper">PAPER</span><span class="hide mute">simulated money</span></div>
-    <div class="row hide"><span class="dot {{ 'ok' if a.live else 'down' }}"></span>Alpaca paper {{ '••' ~ flags.account_number[-4:] if flags and flags.account_number else 'account' }}</div>
-    <div class="row hide mute" style="font-size:11.5px">Pilot {{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }}</div>
-    <div class="row hide"><span class="tick box">K</span>Karthik · Investment head<button class="collapse-btn" onclick="toggleSide()" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div>
+    <div class="row"><span class="paper">PAPER</span><span class="hide mute" style="font-size:12px"><span class="dot {{ 'ok' if a.live else 'down' }}" style="margin-right:6px"></span>Alpaca {{ '••' ~ flags.account_number[-4:] if flags and flags.account_number else 'paper' }}</span><button class="collapse-btn" onclick="toggleSide()" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div>
   </div>
 </aside>
 <div class="main">
@@ -53,7 +50,7 @@
     <div class="cell hide-sm"><span class="l">Mumbai</span><span class="v" id="clk-ist">{{ (g.now|ist)[:5] }}</span></div>
     <div class="grow"></div>
     <div class="tools">
-      <span class="pill {{ 'bad' if svc_down else ('warn' if svc_warn else 'ok') }} hide-md" title="Engine, broker, AI, database and email status"><span class="dot {{ 'down' if svc_down else ('warn' if svc_warn else 'ok') }}"></span>{{ 'Engine needs attention' if svc_down else ('Engine: watch' if svc_warn else 'All systems normal') }}<span class="mute" id="lasttick" data-at="{{ beats.fast.at or '' }}" style="font:11.5px var(--mono)">{{ beats.fast.at|ago }}</span></span>
+      <span class="pill {{ 'bad' if svc_down else ('warn' if svc_warn else 'ok') }} hide-md" title="Engine, broker, AI, database and email status"><span class="dot {{ 'down' if svc_down else ('warn' if svc_warn else 'ok') }}"></span>{{ 'Engine needs attention' if svc_down else ('Engine: watch' if svc_warn else 'All systems normal') }}<span class="mute" id="lasttick" data-at="{{ beats.fast.at or '' }}" style="display:none">{{ beats.fast.at|ago }}</span></span>
       {% if c.paused %}<span class="chip bad">PAUSED BY COMMITTEE</span>{% endif %}
       <button class="iconbtn" onclick="toggleNotes(event)" aria-label="Notifications" title="Notifications from real events (48 h)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>

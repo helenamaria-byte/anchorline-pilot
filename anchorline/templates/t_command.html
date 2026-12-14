@@ -6,94 +6,89 @@
 {% set ex = p.excess_ret_pct %}
 
 {# ================= 1. PORTFOLIO PERFORMANCE ================= #}
-<div class="secl" id="perf" style="margin-top:0"><span class="n">01</span><h2>Portfolio performance</h2>
-  <a class="more" href="{{ link('/karthik/performance') }}" style="margin-left:auto">Detailed performance</a><span class="mute" style="font-size:12.5px;margin-left:18px" id="refreshed"><span class="dot ok live" style="margin-right:7px"></span>Live · {% if cd.today_is_session %}session {{ cd.session_no }} of {{ cd.total }}{% elif cd.ended %}pilot complete{% else %}no session today{% endif %}</span></div>
+<div class="secl" id="perf" style="margin-top:0"><h2>Portfolio performance</h2>
+  <a class="r more" href="{{ link('/karthik/performance') }}">Details</a></div>
 <div class="panel raised hero">
   <div class="main1">
     <div data-swap="val">
-      <div class="kick">Total portfolio value <span class="x" data-x="Alpaca paper-account equity: cash plus open positions at the latest price. The pilot started with {{ p.start_equity|usd0 }} of simulated money.">i</span></div>
+      <div class="kick">Total portfolio value</div>
       <div class="val">${{ '{:,.0f}'.format((a.equity or 0) // 1) }}<small>.{{ '%02d'|format((((a.equity or 0) * 100)|round|int) % 100) }}</small></div>
       <div class="chg">
         {% set up = (a.pilot_pnl or 0) > 0 %}{% set dn = (a.pilot_pnl or 0) < 0 %}
         <span class="delta {{ 'up' if up else ('dn' if dn else 'flat') }}">{{ '▲' if up else ('▼' if dn else '•') }} {{ a.pilot_pnl|spnl }} · {{ a.pilot_ret_pct|pct }}</span>
-        <span class="mute">since the pilot began</span>
-        {% if ex is not none %}<span class="delta {{ 'up' if ex > 0 else ('dn' if ex < 0 else 'flat') }}" style="margin-left:6px">{{ 'Ahead of' if ex > 0 else ('Behind' if ex < 0 else 'Level with') }} the S&amp;P 500{% if ex != 0 %} by {{ '%.2f'|format(ex|abs) }} pts{% endif %}</span>
-        <span class="x" data-x="Anchorline's return since the pilot start ({{ a.pilot_ret_pct|pct }}) minus the S&amp;P 500's return over the same period ({{ p.spy_ret_pct|pct }}, measured with SPY).">i</span>{% endif %}
+        <span class="mute">since start</span>
+        {% if ex is not none %}<span class="delta {{ 'up' if ex > 0 else ('dn' if ex < 0 else 'flat') }}" style="margin-left:6px">{{ '%+.2f'|format(ex) }} pts vs S&amp;P 500</span>{% endif %}
       </div>
     </div>
     {% set default_range = '1D' %}{% set perf_bare = True %}{% set chart_h = 250 %}{% include "_t_perf.html" %}
   </div>
   <div class="side1" data-swap="side" style="grid-template-rows:repeat(3,1fr)">
-    <div><div class="l">Today</div><div class="v {{ 'pos' if a.day_pnl > 0 else ('neg' if a.day_pnl < 0 else '') }}">{{ a.day_pnl|spnl }}</div><div class="s">vs yesterday's close</div></div>
-    <div><div class="l">Available cash <span class="x" data-x="Uninvested cash. The committee requires at least {{ c.min_cash_pct|round(0)|int }}% of the portfolio to stay in cash.">i</span></div><div class="v">{{ a.cash|usd0 }}</div><div class="s">{{ '%.0f'|format(a.cash_pct) }}% of portfolio · minimum {{ c.min_cash_pct|round(0)|int }}%</div></div>
-    <div><div class="l">Trades completed <span class="x" data-x="Positions bought and then sold, out of the 20-trade pilot target. The target is a ceiling, not a quota: the system never lowers its bar to reach it.">i</span></div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px;font-weight:500"> of {{ p.target }}</span></div><div class="s">{{ cd.left_after_today }} session{{ '' if cd.left_after_today == 1 else 's' }} left after today</div></div>
+    <div><div class="l">Today</div><div class="v {{ 'pos' if a.day_pnl > 0 else ('neg' if a.day_pnl < 0 else '') }}">{{ a.day_pnl|spnl }}</div></div>
+    <div><div class="l">Cash</div><div class="v">{{ a.cash|usd0 }}</div><div class="s">{{ '%.0f'|format(a.cash_pct) }}% · min {{ c.min_cash_pct|round(0)|int }}%</div></div>
+    <div><div class="l">Trades completed</div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px;font-weight:500"> of {{ p.target }}</span></div></div>
   </div>
 </div>
 
 {# ================= 2. AI ACTIVITY ================= #}
-<div class="secl" id="ai"><span class="n">02</span><h2>AI activity</h2>
+<div class="secl" id="ai"><h2>AI activity</h2>
   <div class="r seg">{% for k, lab in [('24h','24H'),('72h','72H'),('pilot','Pilot')] %}<a href="{{ link('/karthik', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div></div>
 <div class="panel" data-swap="ai">
   <div class="bd" style="padding-top:20px">
     <div class="kpis">
-      <div><div class="l">Opportunities analysed <span class="x" data-x="Company-specific news events that passed AI triage and reached the live price and liquidity check.">i</span></div><div class="v">{{ '{:,}'.format(ai.analysed) }}</div><div class="s">from {{ '{:,}'.format(ai.news) }} news items</div></div>
-      <div><div class="l">Approved</div><div class="v {{ 'pos' if ai.approved }}">{{ ai.approved }}</div><div class="s">cleared score {{ c.min_score }}+ and every risk rule</div></div>
-      <div><div class="l">Rejected</div><div class="v">{{ '{:,}'.format(ai.rejected) }}</div><div class="s">{% if g.rejected and g.rejected[0].score_total %}closest: {{ g.rejected[0].ticker }} at {{ g.rejected[0].score_total }}{% else %}each with a stated reason{% endif %}</div></div>
-      <div><div class="l">Trades executed</div><div class="v {{ 'pos' if ai.executed }}">{{ ai.executed }}</div><div class="s">filled at Alpaca (paper)</div></div>
-    </div>
-    <div class="ailine">
-      <div class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg></div>
-      <p>{% if ai.executed %}The AI found {{ ai.executed }} opportunit{{ 'y' if ai.executed == 1 else 'ies' }} strong enough to buy{% else %}No opportunity has been strong enough to buy yet{% endif %}. It read {{ '{:,}'.format(ai.news) }} news items, judged {{ '{:,}'.format(ai.relevant) }} relevant and wrote {{ ai.theses }} investment theses{% if g.rejected and g.rejected[0].score_total %}; the closest call, {{ g.rejected[0].ticker }}, scored {{ g.rejected[0].score_total }} against a bar of {{ c.min_score }}{% endif %}.</p>
+      <div><div class="l">Analysed</div><div class="v">{{ '{:,}'.format(ai.analysed) }}</div></div>
+      <div><div class="l">Approved</div><div class="v {{ 'pos' if ai.approved }}">{{ ai.approved }}</div></div>
+      <div><div class="l">Rejected</div><div class="v">{{ '{:,}'.format(ai.rejected) }}</div><div class="s">{% if g.rejected and g.rejected[0].score_total %}closest: {{ g.rejected[0].ticker }} at {{ g.rejected[0].score_total }}{% endif %}</div></div>
+      <div><div class="l">Executed</div><div class="v {{ 'pos' if ai.executed }}">{{ ai.executed }}</div></div>
     </div>
   </div>
-  <div class="hd" style="padding-top:6px"><h3>Latest AI decisions</h3><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">All opportunities</a><a class="more" href="{{ link('/karthik/intel', w=w) }}">News feed</a><a class="more" href="{{ link('/karthik/audit', w=w) }}">Activity log</a></div></div>
+  <div class="hd" style="padding-top:6px"><h3>Latest AI decisions</h3><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">All opportunities</a></div></div>
   <div class="dec">
     {% for t in recent[:4] %}{% set lab, cls = v.decision(t) %}{% set s = t.score_total %}
     <a href="{{ link('/karthik/idea/' ~ t.id) }}">
       <div class="ring sm" style="--p:{{ s or 0 }};--c:{{ 'var(--green)' if (s or 0) >= c.min_score else ('var(--amber)' if (s or 0) >= c.min_score - 15 else 'var(--mute)') }}"><span>{{ s if s is not none else '–' }}</span></div>
       <div class="tk"><span class="tick">{{ t.ticker }}</span><small>{{ t.created_at|hm }} ET</small></div>
-      <div class="t1"><div class="h">{{ t.headline or '—' }}</div><div class="w">{% if lab == 'Rejected' %}{{ t.reject_reason or 'Rejected' }}{% elif t.thesis %}{{ t.thesis }}{% endif %}</div></div>
+      <div class="t1"><div class="h">{{ t.headline or '—' }}</div></div>
       <span class="chip {{ cls }}">{{ lab }}</span>
     </a>
-    {% else %}<div class="empty"><b>No decisions in this window</b>Decisions appear as the AI evaluates news during US market hours (20:00–02:30 IST).</div>{% endfor %}
+    {% else %}<div class="empty"><b>No decisions in this window</b></div>{% endfor %}
   </div>
   <div style="height:8px"></div>
 </div>
 
 {# ================= 3. OPEN POSITIONS ================= #}
-<div class="secl" id="pos"><span class="n">03</span><h2>Open positions</h2><a class="r more" href="{{ link('/karthik/portfolio') }}">Full trade history</a></div>
+<div class="secl" id="pos"><h2>Open positions</h2><a class="r more" href="{{ link('/karthik/portfolio') }}">Trade history</a></div>
 <div class="panel" data-swap="pos">
   {% if g.open %}<div class="tw" style="padding:6px 0 8px"><table class="t"><thead><tr><th>Company</th><th class="n">Weight</th><th class="n">Bought at</th><th class="n">Profit / loss</th><th class="n">Stop · Target</th><th>Sell by</th></tr></thead><tbody>
   {% for t in g.open %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td><span class="tick">{{ t.ticker }}</span> <span class="sub">{{ t.company or '' }}</span></td>
     <td class="n">{{ '%.1f'|format(t.weight_pct or 0) }}%</td><td class="n">{{ t.entry_fill_px|money }}</td>
     <td class="n {{ 'pos' if (t.unrealized_pl or 0) >= 0 else 'neg' }}">{{ t.unrealized_pl|spnl }} <span class="sub">{{ t.unrealized_pct|pct }}</span></td>
     <td class="n"><span class="neg">{{ t.stop_px|money }}</span> · <span class="pos">{{ t.target_px|money }}</span></td><td class="mono" style="font-size:12.5px">{{ t.exit_deadline }}</td></tr>{% endfor %}</tbody></table></div>
-  {% else %}<div class="empty" style="padding:34px 16px"><b>Fully in cash</b>No open positions. The system buys only when an idea scores {{ c.min_score }}+ and passes every risk rule.{% if p.completed %} {{ p.completed }} trade{{ '' if p.completed == 1 else 's' }} completed so far.{% endif %}</div>{% endif %}
+  {% else %}<div class="empty" style="padding:34px 16px"><b>Fully in cash</b>No open positions.</div>{% endif %}
 </div>
 
 {# ================= 4. RISK STATUS ================= #}
 {% set bad_rules = r.rows|selectattr('state','equalto','bad')|list|length %}{% set warn_rules = r.rows|selectattr('state','equalto','warn')|list|length %}
 {% set svc_down = services|selectattr('state','equalto','down')|list|length %}{% set svc_warn = services|selectattr('state','equalto','warn')|list|length %}
-<div class="secl" id="risk"><span class="n">04</span><h2>Risk status</h2><span class="r" style="display:flex;gap:16px"><a class="more" href="{{ link('/karthik/risk') }}">All risk rules</a><a class="more" href="{{ link('/karthik/committee') }}">Committee rules</a><a class="more" href="{{ link('/karthik/system') }}">Engine status</a></span></div>
+<div class="secl" id="risk"><h2>Risk status</h2><a class="r more" href="{{ link('/karthik/risk') }}">All rules</a></div>
 <div class="panel" data-swap="safe">
   <div class="bd" style="padding-top:20px">
     {% set st = 'bad' if (bad_rules or r.kill != 'armed') else ('warn' if (warn_rules or svc_down) else 'ok') %}
     <div class="shield {{ st }}"><div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>{% if st == 'ok' %}<path d="M8.5 12l2.5 2.5 4.5-5"/>{% endif %}</svg></div>
       <div><b>{% if st == 'ok' %}Capital is protected{% elif st == 'warn' %}{{ 'A limit is close' if warn_rules else 'Protected, but the engine needs attention' }}{% else %}A protection has triggered{% endif %}</b>
-      <span>{{ r.rows|length - bad_rules - warn_rules }} of {{ r.rows|length }} risk rules within limits · {{ p.breaches }} breach{{ '' if p.breaches == 1 else 'es' }} since the start · kill switch {{ r.kill }} · trading engine {{ 'needs attention' if svc_down else ('on watch' if svc_warn else 'running normally') }}</span></div></div>
+      <span>{{ r.rows|length - bad_rules - warn_rules }}/{{ r.rows|length }} rules within limits · {{ p.breaches }} breach{{ '' if p.breaches == 1 else 'es' }} · kill switch {{ r.kill }}</span></div></div>
     {% set rows = r.rows %}
     {% macro meter(label, val_txt, fill, limit, state, lim_txt, xp) %}
-    <div class="m"><div class="top2"><span class="ink2">{{ label }} <span class="x" data-x="{{ xp }}">i</span></span><b class="{{ 'pos' if state == 'ok' else ('warnc' if state == 'warn' else 'neg') }}">{{ val_txt }}</b></div>
+    <div class="m"><div class="top2"><span class="ink2">{{ label }}</span><b class="{{ 'pos' if state == 'ok' else ('warnc' if state == 'warn' else 'neg') }}">{{ val_txt }}</b></div>
       <div class="meter"><i class="{{ state if state != 'ok' }}" style="width:{{ [[fill,0]|max,100]|min }}%"></i><u style="left:{{ limit }}%"></u></div><div class="lim">{{ lim_txt }}</div></div>
     {% endmacro %}
     <div class="safe s4">
-      {{ meter('Cash reserve', '%.1f%%'|format(a.cash_pct), a.cash_pct, c.min_cash_pct, rows[2].state, 'Minimum ' ~ (c.min_cash_pct|round(0)|int) ~ '% (gold mark)', 'Cash ÷ portfolio value. Must stay to the right of the gold mark.') }}
-      {{ meter('Largest single stock', '%.1f%%'|format(r.largest[1]) ~ (' · ' ~ r.largest[0] if r.largest[0] else ''), r.largest[1] * 5, c.max_position_pct * 5, rows[0].state, 'Limit ' ~ (c.max_position_pct|round(0)|int) ~ '% of the portfolio', 'Biggest position ÷ portfolio value, on a 0–20% scale.') }}
+      {{ meter('Cash reserve', '%.1f%%'|format(a.cash_pct), a.cash_pct, c.min_cash_pct, rows[2].state, 'Min ' ~ (c.min_cash_pct|round(0)|int) ~ '%', 'Cash ÷ portfolio value. Must stay to the right of the gold mark.') }}
+      {{ meter('Largest single stock', '%.1f%%'|format(r.largest[1]) ~ (' · ' ~ r.largest[0] if r.largest[0] else ''), r.largest[1] * 5, c.max_position_pct * 5, rows[0].state, 'Limit ' ~ (c.max_position_pct|round(0)|int) ~ '%', 'Biggest position ÷ portfolio value, on a 0–20% scale.') }}
       {{ meter("Today's loss", '%+.2f%%'|format(r.day_pct), ([-r.day_pct,0]|max) / 6 * 100, c.daily_loss_halt_pct / 6 * 100, rows[7].state, 'Buying stops at −' ~ c.daily_loss_halt_pct ~ '%', "Today's loss vs yesterday's close, on a 0–6% scale.") }}
       {{ meter('Loss since start', '%+.2f%%'|format(r.total_pct), ([-r.total_pct,0]|max) / 10 * 100, c.total_loss_flatten_pct * 10, rows[8].state, 'Everything is sold at −' ~ c.total_loss_flatten_pct ~ '%', 'Loss vs the pilot start, on a 0–10% scale.') }}
     </div>
     <div class="keydates" style="margin-top:20px">
-      <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>New buys {{ cd.entry_window }} each session</span>
+      <span>New buys {{ cd.entry_window }}</span>
       <span class="{{ 'mute' if cd.entries_closed else 'hl' }}"><b>Last new buy:</b> {{ cd.last_entry_txt }}{% if cd.entries_closed %} · closed{% endif %}</span>
       <span><b>Everything sold by:</b> {{ cd.deadline_short }}</span>
     </div>

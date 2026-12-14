@@ -3,12 +3,12 @@
 <div class="chartbox">
   <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap">
     <span class="legend"><span><i style="background:var(--gold)"></i>Anchorline</span><span><i style="background:var(--cyan);height:0;border-top:2px dashed var(--cyan)"></i>S&amp;P 500</span></span>
-    <span class="mute" style="font-size:12.5px"><span id="pf-lab">Range</span> <b id="pf-ret" style="font-weight:600">—</b> · S&amp;P <b id="pf-spy" style="font-weight:600">—</b> · Excess <b id="pf-ex" style="font-weight:600">—</b></span>
-    <span class="x" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range. Nothing is interpolated or invented.">i</span>
+    <span class="mute" style="font-size:12.5px;display:none"><span id="pf-lab">Range</span> <b id="pf-ret" style="font-weight:600">—</b> · S&amp;P <b id="pf-spy" style="font-weight:600">—</b> · Excess <b id="pf-ex" style="font-weight:600">—</b></span>
+    <span class="x" style="display:none" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range. Nothing is interpolated or invented.">i</span>
     <div class="seg" id="rng" style="margin-left:auto">{% for r in ['1D','1W','PILOT'] %}<button data-r="{{ r }}" class="{{ 'on' if r == (default_range or 'PILOT') }}">{{ r }}</button>{% endfor %}</div>
   </div>
   <div class="chart" style="height:{{ chart_h or 260 }}px"><canvas id="pf-c" aria-label="Portfolio value versus S&P 500"></canvas><div id="pf-load" class="skel" style="position:absolute;inset:0;opacity:.5"></div></div>
-  <p class="note" id="pf-note" style="margin:8px 0 0"></p>
+  <p class="note" id="pf-note" style="display:none"></p>
 </div>
 {% else %}
 <div class="panel raised">

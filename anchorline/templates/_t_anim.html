@@ -1,5 +1,5 @@
-{# Motion layer (Anime.js v4). Display only: never changes a value, every number ends on the server's exact text.
-   Off for prefers-reduced-motion; if the library fails to load, the page simply shows without motion. #}
+{# Motion layer (GSAP 3 + ScrollTrigger). Display only: never changes a value, every number ends on the server's exact text.
+   Off for prefers-reduced-motion; if GSAP fails to load, the page simply shows without motion. #}
 <script>
 (function(){
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -10,17 +10,17 @@
 <style>
 .al-anim .content,.al-on .content,.al-on .opp .body{animation:none}
 .al-anim [data-al-in]{opacity:0}
-.meter i,.bar i,.rubric i{will-change:width}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/animejs@4.2.2/dist/bundles/anime.umd.min.js"
-        integrity="sha384-WxuE+98aTTR32yUCKdZWcpkcOiw9u2Hq1AiAnXM2Dts06K0D23kYXesJSuq1OeLZ"
-        crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"
+        integrity="sha384-3vCAhD+a3BOliP3QqjQINn6ZWiZxoqu0WFxX5ZQZgqekDZuSb1mJBrrLMmu94H8f" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js"
+        integrity="sha384-H2WL1iy/jKQQ7MTHU2hskZKNHTYWWD/KgKE1vCNnaWY8An2ESTh23KN/fTp8XS3j" crossorigin="anonymous" defer></script>
 <script>
 (function(){
   var root = document.documentElement;
   var ENTER = ['.content > *', '.exec-top', '.exec > *', 'body > header', '.hero .hcard', '.wrap > .card',
-               '.wrap > .grid > *', '.wrap > section', '.strip > .stat', '.kpis > div', '.tiles > .tile',
-               '.safe > *', '.opp:not(.capped)'];
+               '.wrap > .grid > *', '.wrap > section'];
+  var INNER = ['.strip > .stat', '.kpis > div', '.tiles > .tile', '.safe > *', '.dec > a', '.opp:not(.capped)'];
   var COUNT = ['.hero .val', '.stat .v', '.kpis .v', '.side1 .v', '.tile .v', '.hcard .big', '.card .v', '.sumnums .v'];
   var BARS = ['.meter i', '.bar i', '.rubric i'];
 
@@ -30,33 +30,44 @@
       if (!seen.has(el)) { seen.add(el); out.push(el); } }); });
     return out;
   }
-  function visible(el){ return el.offsetParent !== null || getComputedStyle(el).position === 'fixed'; }
+  function shown(el){ return el.offsetParent !== null; }
+  function outermost(list){ var set = new Set(list);
+    return list.filter(function(el){ for (var p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false; return true; }); }
 
-  // mark entrance targets early so the CSS keeps them hidden until animated (outermost only)
   document.addEventListener('DOMContentLoaded', function(){
-    var A = window.anime;
-    var reduced = !root.classList.contains('al-anim');
-    if (!A || reduced) { root.classList.remove('al-anim'); return; }
-    root.classList.add('al-on');   // Anime.js owns motion from here: the CSS fades stay off
+    var G = window.gsap, ST = window.ScrollTrigger;
+    if (!G || !root.classList.contains('al-anim')) { root.classList.remove('al-anim'); return; }
+    if (ST) G.registerPlugin(ST);
+    root.classList.add('al-on');   // GSAP owns motion from here: the old CSS fades stay off
+    var vh = window.innerHeight;
 
-    // ---- 1. staggered entrance --------------------------------------------------
-    var all = q(ENTER).filter(visible);
-    var set = new Set(all);
-    var enter = all.filter(function(el){        // children animate with their own stagger only when parent isn't animated
-      for (var p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false; return true; });
-    var inner = all.filter(function(el){ return enter.indexOf(el) < 0; });
-    enter.forEach(function(el){ el.setAttribute('data-al-in', ''); });
-    A.animate(enter, {opacity: [0, 1], translateY: [14, 0], duration: 620, ease: 'outCubic',
-                      delay: A.stagger(55, {start: 40}),
-                      onComplete: function(){ enter.forEach(function(el){ el.removeAttribute('data-al-in'); el.style.transform = ''; }); }});
-    if (inner.length) A.animate(inner, {opacity: [0, 1], scale: [.97, 1], duration: 520, ease: 'outCubic',
-                                        delay: A.stagger(35, {start: 180}),
-                                        onComplete: function(){ inner.forEach(function(el){ el.style.transform = ''; }); }});
+    // ---- 1. entrance: above the fold now (staggered), below the fold as it scrolls in ----
+    var blocks = outermost(q(ENTER).filter(shown));
+    var first = blocks.filter(function(el){ return el.getBoundingClientRect().top < vh; });
+    var later = blocks.filter(function(el){ return first.indexOf(el) < 0; });
+    blocks.forEach(function(el){ el.setAttribute('data-al-in', ''); });
+    G.fromTo(first, {autoAlpha: 0, y: 16}, {autoAlpha: 1, y: 0, duration: .65, ease: 'power3.out', stagger: .06, delay: .04,
+                                            clearProps: 'transform', onComplete: function(){ first.forEach(function(el){ el.removeAttribute('data-al-in'); }); }});
+    later.forEach(function(el){
+      el.removeAttribute('data-al-in');
+      if (!ST) return;
+      G.fromTo(el, {autoAlpha: 0, y: 22}, {autoAlpha: 1, y: 0, duration: .7, ease: 'power3.out', clearProps: 'transform',
+                                           scrollTrigger: {trigger: el, start: 'top 92%', once: true}});
+    });
     root.classList.remove('al-anim');
 
-    // ---- 2. numbers count up and land on the exact server text -------------------
+    // cards inside each block: a quick second stagger, timed with their block
+    var inner = q(INNER).filter(shown);
+    inner.forEach(function(el){
+      var above = el.getBoundingClientRect().top < vh;
+      G.fromTo(el, {autoAlpha: 0, y: 10}, {autoAlpha: 1, y: 0, duration: .5, ease: 'power2.out', clearProps: 'transform',
+        delay: above ? .2 + (Array.prototype.indexOf.call(el.parentElement.children, el) * .05) : (Array.prototype.indexOf.call(el.parentElement.children, el) * .05),
+        scrollTrigger: (!above && ST) ? {trigger: el, start: 'top 94%', once: true} : undefined});
+    });
+
+    // ---- 2. numbers count up and land on the exact server text ----
     var NUM = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?/;
-    q(COUNT).filter(visible).forEach(function(el, i){
+    q(COUNT).filter(shown).forEach(function(el, i){
       var node = null;
       for (var k = 0; k < el.childNodes.length; k++) {
         var c = el.childNodes[k]; if (c.nodeType === 3 && NUM.test(c.nodeValue)) { node = c; break; } }
@@ -65,52 +76,55 @@
       var target = parseFloat(m[0].replace(/,/g, '')); if (!(target > 0)) return;
       var dec = m[2] ? m[2].length - 1 : 0, commas = m[1].indexOf(',') >= 0 || target >= 10000;
       var pre = orig.slice(0, m.index), post = orig.slice(m.index + m[0].length);
-      var o = {n: target >= 1000 ? target * 0.94 : 0};
       function fmt(n){ var s = n.toFixed(dec); if (commas) { var p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); s = p.join('.'); } return s; }
+      var o = {n: target >= 1000 ? target * 0.94 : 0};
       node.nodeValue = pre + fmt(o.n) + post;
-      A.animate(o, {n: target, duration: 1100, delay: 120 + i * 40, ease: 'outExpo',
-                    onUpdate: function(){ node.nodeValue = pre + fmt(o.n) + post; },
-                    onComplete: function(){ node.nodeValue = orig; }});
+      var above = el.getBoundingClientRect().top < vh;
+      G.to(o, {n: target, duration: 1.2, ease: 'expo.out', delay: above ? .15 + i * .04 : 0,
+               scrollTrigger: (!above && ST) ? {trigger: el, start: 'top 94%', once: true} : undefined,
+               onUpdate: function(){ node.nodeValue = pre + fmt(o.n) + post; },
+               onComplete: function(){ node.nodeValue = orig; }});
     });
 
-    // ---- 3. meters and bars fill from zero -----------------------------------
-    var bars = q(BARS).filter(visible);
-    bars.forEach(function(b){ b.dataset.alW = b.style.width || getComputedStyle(b).width; b.style.transition = 'none'; b.style.width = '0%'; });
-    A.animate(bars, {width: function(b){ return b.dataset.alW; }, duration: 900, ease: 'outQuart',
-                     delay: A.stagger(45, {start: 260}),
-                     onComplete: function(){ bars.forEach(function(b){ b.style.transition = ''; }); }});
+    // ---- 3. meters and bars fill from zero (to the exact width the server sent) ----
+    q(BARS).filter(shown).forEach(function(b, i){
+      var w = b.style.width; if (!w) return;
+      var above = b.getBoundingClientRect().top < vh;
+      b.style.transition = 'none';
+      G.fromTo(b, {width: '0%'}, {width: w, duration: 1, ease: 'power3.out', delay: above ? .3 + i * .05 : i % 4 * .05,
+        scrollTrigger: (!above && ST) ? {trigger: b, start: 'top 96%', once: true} : undefined,
+        onComplete: function(){ b.style.transition = ''; }});
+    });
 
-    // ---- 4. Investment Desk: newly revealed cards, opened memos -------------------
+    // ---- 4. Investment Desk: newly revealed cards, opened memos ----
     new MutationObserver(function(muts){
-      var shown = [];
+      var add = [];
       muts.forEach(function(m){ var el = m.target;
-        if (el.classList && el.classList.contains('opp') && !el.classList.contains('capped') &&
-            (m.oldValue || '').indexOf('capped') >= 0 && el.style.display !== 'none') shown.push(el); });
-      if (shown.length) A.animate(shown, {opacity: [0, 1], translateY: [12, 0], duration: 450, ease: 'outCubic',
-                                          delay: A.stagger(30), onComplete: function(){ shown.forEach(function(el){ el.style.transform = ''; }); }});
+        if (el.classList && el.classList.contains('opp') && !el.classList.contains('capped') && (m.oldValue || '').indexOf('capped') >= 0) add.push(el); });
+      add = add.filter(shown);
+      if (add.length) G.fromTo(add, {autoAlpha: 0, y: 12}, {autoAlpha: 1, y: 0, duration: .45, ease: 'power2.out', stagger: .03, clearProps: 'transform'});
+      if (ST) ST.refresh();
     }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true});
 
     document.addEventListener('toggle', function(e){
       var det = e.target; if (!det.open || !det.matches || !det.matches('details')) return;
       var parts = det.querySelectorAll(':scope > :not(summary)');
-      var bodyBars = det.querySelectorAll('.rubric i, .meter i, .bar i');
-      A.animate(parts, {opacity: [0, 1], translateY: [8, 0], duration: 380, ease: 'outCubic', delay: A.stagger(40),
-                        onComplete: function(){ parts.forEach(function(el){ el.style.transform = ''; }); }});
-      bodyBars.forEach(function(b){ var w = b.style.width; b.style.transition = 'none'; b.style.width = '0%';
-        A.animate(b, {width: w, duration: 700, delay: 120, ease: 'outQuart', onComplete: function(){ b.style.transition = ''; }}); });
+      G.fromTo(parts, {autoAlpha: 0, y: 8}, {autoAlpha: 1, y: 0, duration: .38, ease: 'power2.out', stagger: .04, clearProps: 'transform'});
+      det.querySelectorAll('.rubric i, .meter i, .bar i').forEach(function(b){ var w = b.style.width; if (!w) return; b.style.transition = 'none';
+        G.fromTo(b, {width: '0%'}, {width: w, duration: .7, delay: .12, ease: 'power3.out', onComplete: function(){ b.style.transition = ''; }}); });
+      if (ST) ST.refresh();
     }, true);
 
-    // ---- 5. soft refresh (every 90 s): fade the refreshed regions in -------------
+    // ---- 5. soft refresh (every 90 s): fade the refreshed regions in ----
     document.querySelectorAll('[data-swap]').forEach(function(region){
-      new MutationObserver(function(){
-        A.animate(region, {opacity: [.35, 1], duration: 500, ease: 'outQuad'});
-      }).observe(region, {childList: true});
+      new MutationObserver(function(){ G.fromTo(region, {opacity: .4}, {opacity: 1, duration: .5, ease: 'power1.out'}); })
+        .observe(region, {childList: true});
     });
 
-    // ---- 6. gentle lift on hover for cards and stat tiles ------------------------
+    // ---- 6. gentle lift on hover for cards and stat tiles ----
     q(['.stat', '.kpis > div', '.tile', '.card', '.opp']).forEach(function(el){
-      el.addEventListener('mouseenter', function(){ A.animate(el, {translateY: -2, duration: 220, ease: 'outQuad'}); });
-      el.addEventListener('mouseleave', function(){ A.animate(el, {translateY: 0, duration: 260, ease: 'outQuad'}); });
+      el.addEventListener('mouseenter', function(){ G.to(el, {y: -2, duration: .22, ease: 'power2.out'}); });
+      el.addEventListener('mouseleave', function(){ G.to(el, {y: 0, duration: .26, ease: 'power2.out', clearProps: 'transform'}); });
     });
   });
 })();

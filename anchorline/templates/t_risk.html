@@ -3,13 +3,12 @@
 {% block body %}
 {% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
 <div class="ph1">
-  <div><div class="eyebrow">Risk &amp; Controls · conditions v{{ g.cond_version }}</div><h1>Capital Protection Centre</h1>
-    <div class="sub">The committee's control framework as code enforces it. Configured limits, live measurements and actual triggered events are shown separately.</div></div>
+  <div><div class="eyebrow">Risk &amp; Controls · conditions v{{ g.cond_version }}</div><h1>Capital Protection Centre</h1></div>
   <div style="display:flex;gap:8px"><span class="chip {{ 'ok' if risk.kill == 'armed' else 'bad' }}" style="padding:4px 10px">KILL SWITCH · {{ risk.kill|upper }}</span><span class="chip {{ 'ok' if p.breaches == 0 else 'bad' }}" style="padding:4px 10px">{{ p.breaches }} BREACHES SINCE START</span></div>
 </div>
 
 <div class="panel" style="margin-bottom:14px">
-  <div class="hd"><h3>Rules in force</h3><div class="meta legend"><span><i style="background:var(--gold)"></i>configured limit</span><span><i style="background:var(--ink)"></i>current measurement</span></div></div>
+  <div class="hd"><h3>Rules in force</h3><div class="meta legend"><span><i style="background:var(--gold)"></i>limit</span></div></div>
   <div class="rules">
   {% for r in risk.rows %}
     <div class="rule">
@@ -19,7 +18,7 @@
       {% elif r.key == 'cash' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ [r.measure, 100]|min }}%"></i><u style="left:{{ c.min_cash_pct }}%"></u></div>
       {% elif r.key == 'daily' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ ([-r.measure,0]|max) / 6 * 100 }}%"></i><u style="left:{{ c.daily_loss_halt_pct / 6 * 100 }}%"></u></div>
       {% elif r.key == 'total' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ ([-r.measure,0]|max) * 10 }}%"></i><u style="left:{{ c.total_loss_flatten_pct * 10 }}%"></u></div>{% endif %}
-      <div class="ex">{{ r.explain }}{% if r.rule %} <b class="goldc">{{ r.rule }}.</b>{% endif %}</div>
+      {% if r.rule %}<div class="ex"><b class="goldc">{{ r.rule }}</b></div>{% endif %}
     </div>
   {% endfor %}
   </div>
@@ -29,21 +28,21 @@
 {% set safety_exits = g.closed_all|selectattr('exit_reason','in',['stop_loss','kill_switch','flatten_instruction','time_limit','pilot_end','cap_guard'])|list %}
 <div class="grid g12" style="margin-bottom:14px">
   <div class="c6 panel">
-    <div class="hd"><h3>Triggered safety mechanisms</h3><div class="meta">actual events, since start</div></div>
+    <div class="hd"><h3>Triggered safety mechanisms</h3></div>
     <div class="bd tight tw">
       {% if risk_rej or safety_exits %}<table class="t"><thead><tr><th>When (ET)</th><th>Ticker</th><th>Mechanism</th><th>Detail</th></tr></thead><tbody>
       {% for t in risk_rej|reverse %}<tr><td class="mono mute">{{ t.updated_at|dhm }}</td><td><a class="tick" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td><td><span class="chip pend">entry refused</span></td><td class="ink2">{{ t.reject_reason }}</td></tr>{% endfor %}
       {% for t in safety_exits|reverse %}<tr><td class="mono mute">{{ t.exit_filled_at|dhm }}</td><td><a class="tick" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td><td><span class="chip {{ 'bad' if t.exit_reason in ('stop_loss','kill_switch') else 'info' }}">{{ t.exit_reason|replace('_',' ') }}</span></td><td class="ink2">sold at {{ t.exit_fill_px|money }} · {{ t.ret_pct|pct }}</td></tr>{% endfor %}
       </tbody></table>
-      {% else %}<div class="empty"><b>No safety mechanism has fired</b>No entry has been refused by the risk engine and no position has been stopped out or force-sold.</div>{% endif %}
+      {% else %}<div class="empty"><b>No safety mechanism has fired</b></div>{% endif %}
     </div>
   </div>
   <div class="c6 panel">
-    <div class="hd"><h3>Historical breaches</h3><div class="meta">a breach means a limit was exceeded after the fact</div></div>
+    <div class="hd"><h3>Historical breaches</h3></div>
     <div class="bd tight tw">
       {% set br = g.events|selectattr('level','equalto','breach')|list %}
       {% if br %}<table class="t"><thead><tr><th>When</th><th>Detail</th></tr></thead><tbody>{% for e in br %}<tr><td class="mono neg">{{ e.at|dhm }}</td><td>{{ e.message }}</td></tr>{% endfor %}</tbody></table>
-      {% else %}<div class="empty"><b class="pos">Zero breaches</b>Every order since the pilot started has respected every committee limit. Breaches would be logged here and would automatically halt new entries.</div>{% endif %}
+      {% else %}<div class="empty"><b class="pos">Zero breaches</b></div>{% endif %}
     </div>
   </div>
 </div>
@@ -52,8 +51,8 @@
 {% set sim_trades = [] %}{% for t in g.trades %}{% set _ = sim_trades.append({'tk': t.ticker, 'score': t.score_total, 'stage': t.stage, 'exec': (t.entry_filled_at is not none), 'closed': t.status == 'closed', 'pnl': t.pnl_usd or 0, 'size': t.size_pct or 0}) %}{% endfor %}
 {% set sim_curve = [] %}{% for s in g.curve %}{% set _ = sim_curve.append({'day': s.day, 'equity': s.equity}) %}{% endfor %}
 <script>window.SIM_T={{ sim_trades|tojson }};window.SIM_C={{ sim_curve|tojson }};</script>
-<div class="panel raised sim">
-  <div class="hd"><h3>Risk scenario simulator</h3><div class="meta">what-if on this pilot's own history</div></div>
+<details class="panel raised sim">
+  <summary class="hd" style="cursor:pointer"><h3>Risk scenario simulator</h3><div class="meta">what-if, simulation only ›</div></summary>
   <div class="bd">
     <div class="banner" style="margin-bottom:12px">SIMULATION ONLY · NOTHING HERE CHANGES LIVE CONDITIONS OR PLACES ORDERS · LIVE RULES CHANGE ONLY BY AUTHENTICATED COMMITTEE EMAIL</div>
     <div class="grid g12">
@@ -69,7 +68,7 @@
         <p class="note" style="margin-top:10px">Method: scores and fills are the system's real decisions. Excluded trades remove their realised P&amp;L; size changes scale realised P&amp;L proportionally; drawdown checks replay the daily closing snapshots. Ideas that were never bought have no return, so loosening a rule cannot show a hypothetical gain.</p></div>
     </div>
   </div>
-</div>
+</details>
 {% endblock %}
 {% block scripts %}
 <script>

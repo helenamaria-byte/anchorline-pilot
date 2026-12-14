@@ -15,7 +15,7 @@
   {% if t.status == 'closed' %}
   <div class="stat"><div class="l">Exit</div><div class="v">{{ t.exit_fill_px|money }}</div><div class="s">{{ (t.exit_reason or '')|replace('_',' ') }}</div></div>
   <div class="stat"><div class="l">Realised return</div><div class="v {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.ret_pct|pct }}</div><div class="s">{{ t.pnl_usd|spnl }}</div></div>
-  <div class="stat"><div class="l">vs S&amp;P 500 <span class="x" data-x="Trade return minus SPY's return over exactly the same holding period. This is what feeds source-trust learning.">i</span></div><div class="v {{ 'pos' if (t.abnormal_ret_pct or 0) >= 0 else 'neg' }}">{{ t.abnormal_ret_pct|pct }}</div><div class="s">SPY {{ t.spy_ret_pct|pct }}</div></div>
+  <div class="stat"><div class="l">vs S&amp;P 500</div><div class="v {{ 'pos' if (t.abnormal_ret_pct or 0) >= 0 else 'neg' }}">{{ t.abnormal_ret_pct|pct }}</div><div class="s">SPY {{ t.spy_ret_pct|pct }}</div></div>
   {% else %}
   <div class="stat"><div class="l">Unrealised</div><div class="v">{{ t.unrealized_pl|spnl if t.unrealized_pl is defined else '—' }}</div><div class="s">{{ t.unrealized_pct|pct if t.unrealized_pct is defined else 'live mark on Portfolio' }}</div></div>
   {% endif %}
@@ -65,7 +65,7 @@
 
       {% else %}
       <h4>2–6 · Thesis and score</h4>
-      <p style="font:14px var(--sans);color:#5D6670">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
+      <p style="font:14px var(--sans);color:#5D6670">Not reached: stopped by a rule check before the AI was asked.</p>
       {% endif %}
       <h4>7 · Why was it accepted or rejected?</h4>
       <div class="verdict">

@@ -3,11 +3,10 @@
 {% block body %}
 {% set today = g.cost_by_day[-1] if g.cost_by_day else none %}
 <div class="ph1">
-  <div><div class="eyebrow">System Health · engine status</div><h1>Is the machine running?</h1>
-    <div class="sub">Scheduled jobs are called by a GitHub Actions loop and run as Vercel functions. Heartbeats, run durations, failures and AI usage come from the job and call logs.</div></div>
+  <div><div class="eyebrow">System Health · engine status</div><h1>Is the machine running?</h1></div>
 </div>
 
-<div class="panel" style="margin-bottom:14px"><div class="hd"><h3>Services</h3><div class="meta">green = heartbeat within expected interval</div></div>
+<div class="panel" style="margin-bottom:14px"><div class="hd"><h3>Services</h3></div>
   <div class="svc">{% for s in services %}<div><div class="nm"><span class="dot {{ s.state }} {{ 'live' if s.state == 'ok' }}"></span>{{ s.name }}</div><div class="ds">{{ s.desc }}</div><div class="at">{{ ('last ok ' ~ (s.at|ago)) if s.at else 'no heartbeat yet' }}</div></div>{% endfor %}</div>
 </div>
 
@@ -16,8 +15,8 @@
   <div class="stat"><div class="l">{{ j }} job</div><div class="v">{{ beats[j].mins if beats[j].mins is not none else '—' }}<span class="mute" style="font-size:13px"> min ago</span></div><div class="s">{% if st %}{{ st.runs }} runs · {{ st.failed }} failed · avg {{ '%.1f'|format(st.avg or 0) }}s{% else %}no runs logged{% endif %}</div></div>
   {% endfor %}
   <div class="stat"><div class="l">AI spend today</div><div class="v">{{ '$%.2f'|format(today.llm_usd) if today else '$0.00' }}</div><div class="s">{{ today.calls if today else 0 }} calls · cap ${{ '%.0f'|format(ai_cap) }}/day</div></div>
-  <div class="stat"><div class="l">AI calls · 24 h</div><div class="v">{{ llm.calls }}</div><div class="s {{ 'warnc' if llm.errors }}">{{ llm.errors }} errors (auto-retried)</div></div>
-  <div class="stat"><div class="l">Database</div><div class="v pos" style="font-size:17px">CONNECTED</div><div class="s">page rendered from Neon</div></div>
+  {#<div class="stat"><div class="l">AI calls · 24 h</div><div class="v">{{ llm.calls }}</div><div class="s {{ 'warnc' if llm.errors }}">{{ llm.errors }} errors (auto-retried)</div></div>
+  <div class="stat"><div class="l">Database</div><div class="v pos" style="font-size:17px">CONNECTED</div><div class="s">page rendered from Neon</div></div>#}
 </div>
 
 <div class="grid g12" style="margin-bottom:14px">
@@ -44,14 +43,13 @@
 </div>
 
 <div class="grid g12">
-  <div class="c7 panel"><div class="hd"><h3>Run log</h3><div class="meta">newest first</div></div><div class="bd tight tw" style="max-height:420px;overflow:auto">
+  <div class="c7 panel"><div class="hd"><h3>Run log</h3></div><div class="bd tight tw" style="max-height:420px;overflow:auto">
     <table class="t"><thead><tr><th>Finished (ET)</th><th>Job</th><th class="n">Duration</th><th>Result</th><th>Detail</th></tr></thead><tbody>
     {% for r in jobs[:120] %}<tr><td class="mono mute" style="white-space:nowrap">{{ r.finished_at|dhm }}</td><td class="mono">{{ r.job }}</td><td class="n {{ 'warnc' if (r.secs or 0) > 40 }}">{{ '%.1fs'|format(r.secs) if r.secs is not none else '—' }}</td><td><span class="chip {{ 'ok' if r.ok else 'rej' }}">{{ 'ok' if r.ok else 'error' }}</span></td><td class="mono mute" style="font-size:11px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ r.detail }}">{{ r.detail|truncate(140) }}</td></tr>
     {% else %}<tr><td colspan="5" class="empty">No runs yet.</td></tr>{% endfor %}</tbody></table></div></div>
   <div class="c5 panel"><div class="hd"><h3>Email delivery</h3></div><div class="bd">
     {% set sent = g.events|selectattr('kind','equalto','report_sent')|list %}{% set failed = g.events|selectattr('kind','in',['report_failed','email_error'])|list %}
     <dl class="kv"><dt>Reports sent (24 h)</dt><dd class="pos">{{ sent|length }}</dd><dt>Delivery failures</dt><dd class="{{ 'neg' if failed }}">{{ failed|length }}</dd><dt>Last report</dt><dd>{{ sent[0].message if sent else '—' }}</dd><dt>Last sent at</dt><dd>{{ sent[0].at|both if sent else '—' }}</dd><dt>Inbox messages</dt><dd>{{ g.emails|length }}</dd></dl>
-    <p class="note">Retry counts for individual emails and AI calls are kept in the database (attempt counters) and surface here as warnings when a retry happens.</p>
   </div></div>
 </div>
 {% endblock %}

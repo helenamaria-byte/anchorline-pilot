@@ -6,7 +6,7 @@
 {% set ns = namespace(rej=0) %}{% for t in ideas %}{% if v.decision(t)[0] == 'Rejected' %}{% set ns.rej = ns.rej + 1 %}{% endif %}{% endfor %}
 <div class="ph1">
   <div><div class="eyebrow">Trading</div><h1>Investment Desk</h1>
-    <div class="sub">{{ '{:,}'.format(f.analysed or 0) }} opportunities analysed · {{ f.thesis or 0 }} theses written · {{ f.executed or 0 }} executed. Click one to open its memo.</div></div>
+    <div class="sub">{{ '{:,}'.format(f.analysed or 0) }} opportunities analysed · {{ f.thesis or 0 }} theses written · {{ f.executed or 0 }} executed</div></div>
   <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','Pilot')] %}<a href="{{ link('/karthik/desk', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
 </div>
 
@@ -27,8 +27,7 @@
       <summary>
         <div class="ring" style="--p:{{ s or 0 }};--c:{{ 'var(--green)' if (s or 0) >= c.min_score else ('var(--amber)' if (s or 0) >= c.min_score - 15 else 'var(--mute)') }}"><span>{{ s if s is not none else '–' }}</span></div>
         <div class="co2"><span class="tick">{{ t.ticker }}</span><div class="nm">{{ t.company or t.source_name or '' }}</div></div>
-        <div class="hl2"><div class="h">{{ t.headline or '—' }}</div>
-          {% if lab == 'Rejected' %}<div class="r rej">{{ t.reject_reason or 'Rejected' }}</div>{% elif t.thesis %}<div class="r">{{ t.thesis }}</div>{% endif %}</div>
+        <div class="hl2"><div class="h">{{ t.headline or '—' }}</div></div>
         <div class="dd"><span class="chip {{ cls }}">{{ lab }}</span><div class="note" style="margin-top:3px">{{ t.created_at|dhm }} ET</div></div>
         <div class="chev">›</div>
       </summary>
@@ -36,7 +35,7 @@
         <div>
           <h5>Investment thesis</h5>
           {% if t.thesis %}<p style="color:var(--ink)">{{ t.thesis }}</p>
-          {% else %}<p>Not written. The idea was stopped by a deterministic check before the AI was asked for a thesis, so no AI cost was spent on it.</p>{% endif %}
+          {% else %}<p>Not written: stopped by a rule check before the AI was asked.</p>{% endif %}
           {% if t.quote %}<h5>Verified quote from the source</h5><blockquote>“{{ t.quote }}”</blockquote>{% endif %}
           <h5>Source</h5>
           <p>{% if t.source_url %}<a href="{{ t.source_url }}" target="_blank" rel="noopener">{{ t.source_name or 'Article' }}</a>{% else %}{{ t.source_name or 'Unknown source' }}{% endif %} · published {{ t.published_at|dhm }} ET · {{ v.source_tier(t.source_name)[0] }}{% if t.event_type %} · {{ t.event_type|replace('_',' ') }}{% endif %}</p>

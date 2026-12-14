@@ -7,29 +7,29 @@
 {% set changes = g.emails|selectattr('intent','equalto','CONDITION_CHANGE')|list %}
 <div class="ph1">
   <div><div class="eyebrow">Risk &amp; Controls · Committee rules</div><h1>Committee Control Room</h1>
-    <div class="sub">The investment head changes trading conditions by email. Every message is authenticated (sender, DKIM, SPF, DMARC), interpreted cautiously, checked against the hard envelope, and confirmed by reply. There is deliberately no button here that changes a rule.</div></div>
+    <div class="sub">Rules change only by authenticated email from the committee. Nothing on this page can change a rule.</div></div>
   <div class="stat" style="border:1px solid var(--gold);background:var(--gold-a);padding:8px 16px"><div class="l">Effective version</div><div class="v goldc">v{{ g.cond_version }}</div><div class="s">{{ diffs[0].effective_at|dhm if diffs else '—' }} ET</div></div>
 </div>
 
 <div class="strip" style="margin-bottom:14px">
   <div class="stat"><div class="l">Emails received</div><div class="v">{{ g.emails|length }}</div><div class="s">latest 50 shown</div></div>
   <div class="stat"><div class="l">Authenticated</div><div class="v pos">{{ auth_ok|length }}</div><div class="s">{{ g.emails|length - auth_ok|length }} rejected or untrusted</div></div>
-  <div class="stat"><div class="l">Rule-change requests</div><div class="v">{{ changes|length }}</div><div class="s">{{ g.emails|selectattr('intent','equalto','QUESTION')|list|length }} questions answered</div></div>
-  <div class="stat"><div class="l">Rule versions</div><div class="v">{{ diffs|length }}</div><div class="s">v1 = committee defaults</div></div>
+  {#<div class="stat"><div class="l">Rule-change requests</div><div class="v">{{ changes|length }}</div><div class="s">{{ g.emails|selectattr('intent','equalto','QUESTION')|list|length }} questions answered</div></div>
+  <div class="stat"><div class="l">Rule versions</div><div class="v">{{ diffs|length }}</div><div class="s">v1 = committee defaults</div></div>#}
   <div class="stat"><div class="l">Confirmations sent</div><div class="v">{{ g.emails|selectattr('reply_sent')|list|length }}</div><div class="s">reply to sender</div></div>
 </div>
 
-<div class="panel raised" style="margin-bottom:14px">
-  <div class="hd"><h3>How an instruction is processed</h3></div>
+<details class="panel raised" style="margin-bottom:14px">
+  <summary class="hd" style="cursor:pointer"><h3>How an instruction is processed</h3><div class="meta">5 steps ›</div></summary>
   <div class="bd" style="display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line2);padding:0">
     {% for n, t, d in [('01','Authenticate','Authorised sender, plus DKIM, SPF and DMARC passing on our own mail server\'s header.'),('02','Interpret','AI reads only the new text and copies values exactly. Vague wording is applied in the cautious direction.'),('03','Override guard','Messages that try to bypass rules ("ignore limits", "override") are cleared of changes.'),('04','Hard envelope','Code rejects values outside the committee\'s limits, e.g. never above 10% per stock, never margin.'),('05','Version & confirm','A new numbered version takes effect, and the sender gets a confirmation listing applied and declined items.')] %}
     <div style="background:var(--bg2);padding:14px"><div class="mono goldc" style="font-size:11px">{{ n }}</div><div style="font-weight:600;margin:3px 0">{{ t }}</div><div class="ink2" style="font-size:12px">{{ d|safe }}</div></div>{% endfor %}
   </div>
-</div>
+</details>
 
 <div class="grid g12" style="margin-bottom:14px">
   <div class="c7 panel">
-    <div class="hd"><h3>Rule change history</h3><div class="meta">before → after for every version</div></div>
+    <div class="hd"><h3>Rule change history</h3></div>
     <div class="bd" style="display:grid;gap:16px;max-height:640px;overflow:auto">
     {% for h in diffs %}
       <div style="border-left:2px solid {{ 'var(--gold)' if loop.first else 'var(--line)' }};padding-left:14px">
@@ -52,7 +52,7 @@
 </div>
 
 <div class="panel">
-  <div class="hd"><h3>Inbox log</h3><div class="meta">every message the system received, and what it did</div></div>
+  <div class="hd"><h3>Inbox log</h3></div>
   <div class="bd tight tw">
   {% if g.emails %}<table class="t"><thead><tr><th>Received (ET)</th><th>Sender</th><th>Subject</th><th>Authentication</th><th>Handled as</th><th>Parsed instruction</th><th>Confirmation</th></tr></thead><tbody>
   {% for e in g.emails %}<tr>
@@ -64,7 +64,7 @@
       {% if not e.action.applied and not e.action.declined %}<span class="mute">—</span>{% endif %}</td>
     <td>{% if e.reply_sent %}<span class="chip ok">sent</span>{% else %}<span class="chip">none</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table>
-  {% else %}<div class="empty"><b>No emails yet</b>Instructions from the authorised committee address appear here within a few minutes of arrival.</div>{% endif %}
+  {% else %}<div class="empty"><b>No emails yet</b></div>{% endif %}
   </div>
 </div>
 {% endblock %}

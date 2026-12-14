@@ -602,7 +602,8 @@ def curve(range_: str) -> dict:
         except Exception as e:
             fallback_note = f"Intraday history unavailable ({str(e)[:80]}); showing daily closes."
         else:
-            fallback_note = "No intraday history yet; showing daily closes."
+            fallback_note = ("Alpaca's intraday marks for this range did not match the account's actual equity, so daily closes are shown."
+                             if dropped else "No intraday history yet; showing daily closes.")
     else:
         fallback_note = "Daily closing snapshots since the pilot began; last point is live."
     from .report import gather as _g

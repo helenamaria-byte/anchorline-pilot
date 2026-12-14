@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Anchorline Capital{% endblock %} · Anchorline Capital</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 {% include "_t_css.html" %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
@@ -17,45 +17,42 @@
 <aside class="side" aria-label="Main navigation">
   <div class="brand"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL</small></div></div>
   <nav class="nav">
-    {% set items = [
-      ('command','/karthik','Command Centre','M3 12h4l3-8 4 16 3-8h4'),
-      ('portfolio','/karthik/portfolio','Portfolio','M4 20V10M10 20V4M16 20v-7M22 20H2'),
-      ('desk','/karthik/desk','Investment Desk','M4 4h16v6H4zM4 14h10v6H4zM18 14h2v6h-2z'),
-      ('intel','/karthik/intel','Market Intelligence','M4 5h16M4 10h16M4 15h10M4 20h7'),
-      ('risk','/karthik/risk','Risk & Compliance','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
-      ('committee','/karthik/committee','Committee Instructions','M3 6l9 6 9-6M3 6h18v12H3z'),
-      ('performance','/karthik/performance','Performance Analytics','M3 17l6-6 4 4 8-8M15 7h6v6'),
-      ('audit','/karthik/audit','Activity & Audit','M12 7v5l3 2M21 12a9 9 0 1 1-9-9'),
-      ('system','/karthik/system','System Health','M3 12h3l2-5 4 10 2-5h7')] %}
-    <div class="grp">TERMINAL</div>
-    {% for key, href, label, d in items %}
-      {% if loop.index == 5 %}<div class="grp">GOVERNANCE</div>{% endif %}
-      {% if loop.index == 7 %}<div class="grp">OPERATIONS</div>{% endif %}
-      <a href="{{ link(href) }}" class="{{ 'on' if page == key }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span><span class="k">{{ loop.index }}</span></a>
+    {% set groups = [
+      ('Overview', [('command','/karthik','Command Centre','M3 12h4l3-8 4 16 3-8h4')]),
+      ('Trading', [('desk','/karthik/desk','Investment Desk','M4 4h16v6H4zM4 14h10v6H4zM18 14h2v6h-2z'),
+                   ('portfolio','/karthik/portfolio','Portfolio','M4 20V10M10 20V4M16 20v-7M22 20H2'),
+                   ('intel','/karthik/intel','Market News','M4 5h16M4 10h16M4 15h10M4 20h7')]),
+      ('Risk & Controls', [('risk','/karthik/risk','Capital Protection','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
+                           ('committee','/karthik/committee','Committee Rules','M3 6l9 6 9-6M3 6h18v12H3z')]),
+      ('Performance & Reports', [('performance','/karthik/performance','Performance','M3 17l6-6 4 4 8-8M15 7h6v6'),
+                                 ('audit','/karthik/audit','Activity & Audit','M12 7v5l3 2M21 12a9 9 0 1 1-9-9')]),
+      ('System Health', [('system','/karthik/system','Engine Status','M3 12h3l2-5 4 10 2-5h7')])] %}
+    {% for gname, items in groups %}
+      <div class="grp">{{ gname }}</div>
+      {% for key, href, label, d in items %}<a href="{{ link(href) }}" class="{{ 'on' if page == key }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>{% endfor %}
     {% endfor %}
-    <div class="grp">STAKEHOLDER VIEWS</div>
-    <a href="{{ link('/owner') }}" title="Owner view"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Owner view</span></a>
-    <a href="{{ link('/family/07') }}" title="Family 07 view"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3zM9 20v-6h6v6"/></svg><span>Family 07 view</span></a>
+    <div class="ext">
+      <a href="{{ link('/owner') }}" title="Owner view"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Owner view</span></a>
+      <a href="{{ link('/family/07') }}" title="Family 07 view"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3zM9 20v-6h6v6"/></svg><span>Family 07 view</span></a>
+    </div>
   </nav>
   <div class="sidefoot">
-    <div class="row"><span class="paper">PAPER</span><span class="hide">simulated money · real prices</span></div>
+    <div class="row"><span class="paper">PAPER</span><span class="hide mute">simulated money</span></div>
     <div class="row hide"><span class="dot {{ 'ok' if a.live else 'down' }}"></span>Alpaca paper {{ '••' ~ flags.account_number[-4:] if flags and flags.account_number else 'account' }}</div>
-    <div class="row hide mono" style="font-size:11px">Pilot {{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }}</div>
+    <div class="row hide mute" style="font-size:11.5px">Pilot {{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }}</div>
     <div class="row hide"><span class="tick box">K</span>Karthik · Investment head<button class="collapse-btn" onclick="toggleSide()" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div>
   </div>
 </aside>
 <div class="main">
   <header class="top" id="top">
-    <div class="cell"><span class="l">US Market</span><span class="v mkt" id="mkt" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}" data-next-close="{{ clock.next_close or '' }}">
-      {% if clock.error is defined %}<span class="dot down"></span>unknown{% elif clock.is_open %}<span class="dot ok live"></span>OPEN{% else %}<span class="dot idle"></span>CLOSED{% endif %}<span class="mute" id="mktc" style="font-size:11px"></span></span></div>
-    <div class="cell"><span class="l">New York</span><span class="v" id="clk-et">--:--:--</span></div>
-    <div class="cell hide-sm"><span class="l">Mumbai</span><span class="v" id="clk-ist">--:--:--</span></div>
-    <div class="cell hide-sm"><span class="l">Equity</span><span class="v">{{ a.equity|money }} <span class="{{ 'pos' if a.day_pnl >= 0 else 'neg' }}" style="font-size:11px">{{ a.day_pnl|spnl }}</span></span></div>
-    <div class="cell hide-md"><span class="l">System</span><span class="v"><span class="dot {{ 'down' if svc_down else ('warn' if svc_warn else 'ok') }}"></span> {{ 'DEGRADED' if svc_down else ('WATCH' if svc_warn else 'NOMINAL') }}</span></div>
-    <div class="cell hide-md"><span class="l">Alpaca</span><span class="v"><span class="dot {{ 'ok' if a.live else 'down' }}"></span> {{ 'CONNECTED' if a.live else 'OFFLINE' }}</span></div>
-    <div class="cell hide-md"><span class="l">Last tick</span><span class="v" id="lasttick" data-at="{{ beats.fast.at or '' }}">{{ beats.fast.at|ago }}</span></div>
-    <div class="cell grow"></div>
+    <div class="cell"><span class="mkt" id="mkt" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}" data-next-close="{{ clock.next_close or '' }}">
+      {% if clock.error is defined %}<span class="dot down"></span>Market status unknown{% elif clock.is_open %}<span class="dot ok live"></span>US market open{% else %}<span class="dot idle"></span>US market closed{% endif %}<span class="mute" id="mktc"></span></span></div>
+    <span class="sep hide-sm"></span>
+    <div class="cell hide-sm"><span class="l">New York</span><span class="v" id="clk-et">--:--</span></div>
+    <div class="cell hide-sm"><span class="l">Mumbai</span><span class="v" id="clk-ist">--:--</span></div>
+    <div class="grow"></div>
     <div class="tools">
+      <span class="pill {{ 'bad' if svc_down else ('warn' if svc_warn else 'ok') }} hide-md" title="Engine, broker, AI, database and email status"><span class="dot {{ 'down' if svc_down else ('warn' if svc_warn else 'ok') }}"></span>{{ 'Engine needs attention' if svc_down else ('Engine: watch' if svc_warn else 'All systems normal') }}<span class="mute" id="lasttick" data-at="{{ beats.fast.at or '' }}" style="font:11.5px var(--mono)">{{ beats.fast.at|ago }}</span></span>
       {% if c.paused %}<span class="chip bad">PAUSED BY COMMITTEE</span>{% endif %}
       <button class="iconbtn" onclick="toggleNotes(event)" aria-label="Notifications" title="Notifications from real events (48 h)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>

@@ -202,6 +202,13 @@ def karthik(request: Request, w: str = "24h"):
     ctx["feed"] = views.activity(ctx["g"], news_rows, 40)
     ctx["diary"] = views.diary(ctx["g"])
     ctx["an"] = views.analytics(ctx["g"])
+    ideas = [t for t in reversed(ctx["g"]["trades"]) if (t.get("created_at") or "") >= ctx["since"]]
+    f = {x["key"]: x["n"] for x in ctx["funnel"]}
+    decs = [views.decision(t)[0] for t in ideas]
+    ctx["ai"] = {"analysed": f.get("analysed", 0), "approved": f.get("approved", 0), "executed": f.get("executed", 0),
+                 "rejected": decs.count("Rejected"), "pending": decs.count("Pending risk check"),
+                 "theses": f.get("thesis", 0), "news": f.get("collected", 0), "relevant": f.get("relevant", 0)}
+    ctx["recent"] = ideas[:6]
     return templates.TemplateResponse(request, "t_command.html", ctx)
 
 

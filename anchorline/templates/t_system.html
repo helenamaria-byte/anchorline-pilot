@@ -3,7 +3,7 @@
 {% block body %}
 {% set today = g.cost_by_day[-1] if g.cost_by_day else none %}
 <div class="ph1">
-  <div><div class="eyebrow">System Health · operations console</div><h1>Is the machine running?</h1>
+  <div><div class="eyebrow">System Health · engine status</div><h1>Is the machine running?</h1>
     <div class="sub">Scheduled jobs are called by a GitHub Actions loop and run as Vercel functions. Heartbeats, run durations, failures and AI usage come from the job and call logs.</div></div>
 </div>
 

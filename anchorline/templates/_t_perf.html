@@ -1,4 +1,16 @@
 {# Portfolio vs S&P 500 chart. Data comes only from /karthik/api/curve (Alpaca portfolio history or daily snapshots). #}
+{% if perf_bare %}
+<div class="chartbox">
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap">
+    <span class="legend"><span><i style="background:var(--gold)"></i>Anchorline</span><span><i style="background:var(--cyan);height:0;border-top:2px dashed var(--cyan)"></i>S&amp;P 500</span></span>
+    <span class="mute" style="font-size:12.5px">Range <b id="pf-ret" style="font-weight:600">—</b> · S&amp;P <b id="pf-spy" style="font-weight:600">—</b> · Excess <b id="pf-ex" style="font-weight:600">—</b></span>
+    <span class="x" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range. Nothing is interpolated or invented.">i</span>
+    <div class="seg" id="rng" style="margin-left:auto">{% for r in ['1D','1W','PILOT'] %}<button data-r="{{ r }}" class="{{ 'on' if r == (default_range or 'PILOT') }}">{{ r }}</button>{% endfor %}</div>
+  </div>
+  <div class="chart" style="height:{{ chart_h or 260 }}px"><canvas id="pf-c" aria-label="Portfolio value versus S&P 500"></canvas><div id="pf-load" class="skel" style="position:absolute;inset:0;opacity:.5"></div></div>
+  <p class="note" id="pf-note" style="margin:8px 0 0"></p>
+</div>
+{% else %}
 <div class="panel raised">
   <div class="hd"><h3>Anchorline vs S&amp;P 500</h3>
     <span class="x" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range, so the gap between the lines is the excess return. Nothing is interpolated or invented.">i</span>
@@ -20,6 +32,7 @@
     <p class="note" id="pf-note" style="margin:8px 0 0"></p>
   </div>
 </div>
+{% endif %}
 <script>
 window.addEventListener('DOMContentLoaded',function(){
   if(!alChartDefaults())return;

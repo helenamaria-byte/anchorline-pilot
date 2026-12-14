@@ -4,6 +4,8 @@
   var app=document.getElementById('app');
   if(app&&localStorage.getItem('al_side')==='c') app.classList.add('collapsed');
   window.toggleSide=function(){app.classList.toggle('collapsed');localStorage.setItem('al_side',app.classList.contains('collapsed')?'c':'o');};
+  // ---- nav: highlight the section clicked ----
+  document.querySelectorAll('.nav a').forEach(function(a){a.addEventListener('click',function(){document.querySelectorAll('.nav a').forEach(function(x){x.classList.remove('on');});a.classList.add('on');});});
   // ---- clocks ----
   function fmt(tz){try{var p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),h='',m='';p.forEach(function(x){if(x.type==='hour')h=x.value;if(x.type==='minute')m=x.value;});return (h==='24'?'00':h)+':'+m;}catch(e){return null;}}
   function dur(ms){if(ms<0)return'';var m=Math.floor(ms/60000),h=Math.floor(m/60);m=m%60;return h>=24?Math.floor(h/24)+'d '+(h%24)+'h':(h?h+'h ':'')+m+'m';}

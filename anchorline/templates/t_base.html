@@ -16,25 +16,16 @@
 <div class="app" id="app">
 <aside class="side" aria-label="Main navigation">
   <div class="brand"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL</small></div></div>
-  <nav class="nav">
-    {% set groups = [
-      ('Overview', [('command','/karthik','Command Centre','M3 12h4l3-8 4 16 3-8h4')]),
-      ('Trading', [('desk','/karthik/desk','Investment Desk','M4 4h16v6H4zM4 14h10v6H4zM18 14h2v6h-2z'),
-                   ('portfolio','/karthik/portfolio','Portfolio','M4 20V10M10 20V4M16 20v-7M22 20H2'),
-                   ('intel','/karthik/intel','Market News','M4 5h16M4 10h16M4 15h10M4 20h7')]),
-      ('Risk & Controls', [('risk','/karthik/risk','Capital Protection','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
-                           ('committee','/karthik/committee','Committee Rules','M3 6l9 6 9-6M3 6h18v12H3z')]),
-      ('Performance & Reports', [('performance','/karthik/performance','Performance','M3 17l6-6 4 4 8-8M15 7h6v6'),
-                                 ('audit','/karthik/audit','Activity & Audit','M12 7v5l3 2M21 12a9 9 0 1 1-9-9')]),
-      ('System Health', [('system','/karthik/system','Engine Status','M3 12h3l2-5 4 10 2-5h7')])] %}
-    {% for gname, items in groups %}
-      <div class="grp">{{ gname }}</div>
-      {% for key, href, label, d in items %}<a href="{{ link(href) }}" class="{{ 'on' if page == key }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>{% endfor %}
+  <nav class="nav" style="padding-top:14px">
+    {# Exactly the four Command Centre sections. Detail pages open from links inside each section. #}
+    {% set items = [
+      ('perf', '#perf', 'Portfolio performance', ['command','performance'], 'M3 17l6-6 4 4 8-8M15 7h6v6'),
+      ('ai', '#ai', 'AI activity', ['desk','intel','audit'], 'M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z'),
+      ('pos', '#pos', 'Open positions', ['portfolio'], 'M4 20V10M10 20V4M16 20v-7M22 20H2'),
+      ('risk', '#risk', 'Risk status', ['risk','committee','system'], 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z')] %}
+    {% for key, anchor, label, pages, d in items %}
+      <a href="{{ link('/karthik') }}{{ anchor }}" class="{{ 'on' if (page in pages and not (page == 'command' and key != 'perf')) }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>
     {% endfor %}
-    <div class="ext">
-      <a href="{{ link('/owner') }}" title="Owner view"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Owner view</span></a>
-      <a href="{{ link('/family/07') }}" title="Family 07 view"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3zM9 20v-6h6v6"/></svg><span>Family 07 view</span></a>
-    </div>
   </nav>
   <div class="sidefoot">
     <div class="row"><span class="paper">PAPER</span><span class="hide mute">simulated money</span></div>

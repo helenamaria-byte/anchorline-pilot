@@ -6,8 +6,8 @@
 {% set ex = p.excess_ret_pct %}
 
 {# ================= 1. PORTFOLIO PERFORMANCE ================= #}
-<div class="secl" style="margin-top:0"><span class="n">01</span><h2>Portfolio performance</h2>
-  <span class="r mute" style="font-size:12.5px" id="refreshed"><span class="dot ok live" style="margin-right:7px"></span>Live · {% if cd.today_is_session %}session {{ cd.session_no }} of {{ cd.total }}{% elif cd.ended %}pilot complete{% else %}no session today{% endif %}</span></div>
+<div class="secl" id="perf" style="margin-top:0"><span class="n">01</span><h2>Portfolio performance</h2>
+  <a class="more" href="{{ link('/karthik/performance') }}" style="margin-left:auto">Detailed performance</a><span class="mute" style="font-size:12.5px;margin-left:18px" id="refreshed"><span class="dot ok live" style="margin-right:7px"></span>Live · {% if cd.today_is_session %}session {{ cd.session_no }} of {{ cd.total }}{% elif cd.ended %}pilot complete{% else %}no session today{% endif %}</span></div>
 <div class="panel raised hero">
   <div class="main1">
     <div data-swap="val">
@@ -31,7 +31,7 @@
 </div>
 
 {# ================= 2. AI ACTIVITY ================= #}
-<div class="secl"><span class="n">02</span><h2>AI activity</h2>
+<div class="secl" id="ai"><span class="n">02</span><h2>AI activity</h2>
   <div class="r seg">{% for k, lab in [('24h','24H'),('72h','72H'),('pilot','Pilot')] %}<a href="{{ link('/karthik', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div></div>
 <div class="panel" data-swap="ai">
   <div class="bd" style="padding-top:20px">
@@ -46,7 +46,7 @@
       <p>{% if ai.executed %}The AI found {{ ai.executed }} opportunit{{ 'y' if ai.executed == 1 else 'ies' }} strong enough to buy{% else %}No opportunity has been strong enough to buy yet{% endif %}. It read {{ '{:,}'.format(ai.news) }} news items, judged {{ '{:,}'.format(ai.relevant) }} relevant and wrote {{ ai.theses }} investment theses{% if g.rejected and g.rejected[0].score_total %}; the closest call, {{ g.rejected[0].ticker }}, scored {{ g.rejected[0].score_total }} against a bar of {{ c.min_score }}{% endif %}.</p>
     </div>
   </div>
-  <div class="hd" style="padding-top:6px"><h3>Latest AI decisions</h3><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">Investment Desk</a></div></div>
+  <div class="hd" style="padding-top:6px"><h3>Latest AI decisions</h3><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">All opportunities</a><a class="more" href="{{ link('/karthik/intel', w=w) }}">News feed</a><a class="more" href="{{ link('/karthik/audit', w=w) }}">Activity log</a></div></div>
   <div class="dec">
     {% for t in recent[:4] %}{% set lab, cls = v.decision(t) %}{% set s = t.score_total %}
     <a href="{{ link('/karthik/idea/' ~ t.id) }}">
@@ -61,7 +61,7 @@
 </div>
 
 {# ================= 3. OPEN POSITIONS ================= #}
-<div class="secl"><span class="n">03</span><h2>Open positions</h2><a class="r more" href="{{ link('/karthik/portfolio') }}">Full trade history</a></div>
+<div class="secl" id="pos"><span class="n">03</span><h2>Open positions</h2><a class="r more" href="{{ link('/karthik/portfolio') }}">Full trade history</a></div>
 <div class="panel" data-swap="pos">
   {% if g.open %}<div class="tw" style="padding:6px 0 8px"><table class="t"><thead><tr><th>Company</th><th class="n">Weight</th><th class="n">Bought at</th><th class="n">Profit / loss</th><th class="n">Stop · Target</th><th>Sell by</th></tr></thead><tbody>
   {% for t in g.open %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td><span class="tick">{{ t.ticker }}</span> <span class="sub">{{ t.company or '' }}</span></td>
@@ -74,7 +74,7 @@
 {# ================= 4. RISK STATUS ================= #}
 {% set bad_rules = r.rows|selectattr('state','equalto','bad')|list|length %}{% set warn_rules = r.rows|selectattr('state','equalto','warn')|list|length %}
 {% set svc_down = services|selectattr('state','equalto','down')|list|length %}{% set svc_warn = services|selectattr('state','equalto','warn')|list|length %}
-<div class="secl"><span class="n">04</span><h2>Risk status</h2><a class="r more" href="{{ link('/karthik/risk') }}">All risk rules</a></div>
+<div class="secl" id="risk"><span class="n">04</span><h2>Risk status</h2><span class="r" style="display:flex;gap:16px"><a class="more" href="{{ link('/karthik/risk') }}">All risk rules</a><a class="more" href="{{ link('/karthik/committee') }}">Committee rules</a><a class="more" href="{{ link('/karthik/system') }}">Engine status</a></span></div>
 <div class="panel" data-swap="safe">
   <div class="bd" style="padding-top:20px">
     {% set st = 'bad' if (bad_rules or r.kill != 'armed') else ('warn' if (warn_rules or svc_down) else 'ok') %}

@@ -12,6 +12,7 @@
   --ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box}
+html{scroll-behavior:smooth}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);font-feature-settings:"tnum" 1,"cv11" 1,"ss01" 1;-webkit-font-smoothing:antialiased}
 body{background:radial-gradient(1200px 600px at 75% -10%,rgba(111,178,242,.06),transparent 60%),radial-gradient(900px 500px at 10% -20%,rgba(213,183,121,.05),transparent 60%),var(--bg);background-attachment:fixed}
 a{color:var(--cyan);text-decoration:none;transition:color .15s}a:hover{color:#9CCBF7}
@@ -251,7 +252,7 @@ details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-
 .more::after{content:"→";transition:transform .2s var(--ease)}a.more:hover::after{transform:translateX(3px)}
 
 /* ======== Command Centre ======== */
-.secl{display:flex;align-items:baseline;gap:12px;margin:34px 0 14px}
+.secl{scroll-margin-top:74px;display:flex;align-items:baseline;gap:12px;margin:34px 0 14px}
 .secl .n{font:600 11px var(--mono);color:var(--gold);letter-spacing:.08em}
 .secl h2{margin:0;font:650 19px var(--disp);letter-spacing:-.015em}
 .secl .q{color:var(--mute);font-size:13px}

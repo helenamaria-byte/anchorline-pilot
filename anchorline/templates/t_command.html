@@ -54,7 +54,7 @@
         <span class="mini">Capital stays in cash until an idea is good enough. That is the system doing its job, not a fault.</span></p>
     </div>
   </div>
-  <div class="hd" style="padding-top:6px"><h3>Latest decisions</h3><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">Investment Desk</a></div></div>
+  <div class="hd" style="padding-top:6px"><h3>Latest AI decisions</h3><span class="mute" style="font-size:12.5px">scored ideas first</span><div class="meta"><a class="more" href="{{ link('/karthik/desk', w=w) }}">Investment Desk</a></div></div>
   <div class="dec">
     {% for t in recent %}{% set lab, cls = v.decision(t) %}{% set s = t.score_total %}
     <a href="{{ link('/karthik/idea/' ~ t.id) }}">

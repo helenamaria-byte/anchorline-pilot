@@ -22,6 +22,8 @@
   <div class="filters" data-for="ideas">
     <input data-f="q" placeholder="Search company, headline or reason" style="width:280px">
     <select data-f="dec"><option value="">All decisions</option><option value="executed">Executed</option><option value="approved">Approved</option><option value="pending">Pending risk check</option><option value="rejected">Rejected</option></select>
+    {% set n_scored = ideas|selectattr('score_total')|list|length %}
+    <select data-f="scored"><option value="yes" {{ 'selected' if n_scored }}>Scored by the AI ({{ n_scored }})</option><option value="" {{ '' if n_scored else 'selected' }}>All ideas ({{ ideas|length }})</option></select>
     <input data-f="score_min" type="number" min="0" max="100" placeholder="Min score" style="width:104px">
     <input data-f="reached_min" type="hidden" id="reached_min">
     <span class="cnt"></span>
@@ -29,7 +31,7 @@
   {% if ideas %}
   <div class="opps">
   {% for t in ideas %}{% set lab, cls = v.decision(t) %}{% set sc = t.scores %}{% set s = t.score_total %}{% set rch = v.reached(t) %}
-    <details class="opp" data-row="ideas" data-dec="{{ lab.split(' ')[0]|lower }}" data-score="{{ s or 0 }}" data-reached="{{ rch }}">
+    <details class="opp" data-row="ideas" data-scored="{{ 'yes' if s is not none else 'no' }}" data-dec="{{ lab.split(' ')[0]|lower }}" data-score="{{ s or 0 }}" data-reached="{{ rch }}">
       <summary>
         <div class="ring" style="--p:{{ s or 0 }};--c:{{ 'var(--green)' if (s or 0) >= c.min_score else ('var(--amber)' if (s or 0) >= c.min_score - 15 else 'var(--mute)') }}"><span>{{ s if s is not none else '–' }}</span></div>
         <div class="co2"><span class="tick">{{ t.ticker }}</span><div class="nm">{{ t.company or t.source_name or '' }}</div></div>

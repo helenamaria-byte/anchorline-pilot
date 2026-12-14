@@ -208,7 +208,8 @@ def karthik(request: Request, w: str = "24h"):
     ctx["ai"] = {"analysed": f.get("analysed", 0), "approved": f.get("approved", 0), "executed": f.get("executed", 0),
                  "rejected": decs.count("Rejected"), "pending": decs.count("Pending risk check"),
                  "theses": f.get("thesis", 0), "news": f.get("collected", 0), "relevant": f.get("relevant", 0)}
-    ctx["recent"] = ideas[:6]
+    judged = [t for t in ideas if t.get("score_total") is not None or t.get("entry_filled_at")]
+    ctx["recent"] = (judged + [t for t in ideas if t not in judged])[:6]  # AI-scored decisions first
     return templates.TemplateResponse(request, "t_command.html", ctx)
 
 

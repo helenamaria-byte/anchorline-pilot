@@ -5,26 +5,18 @@
 {% set f = {} %}{% for x in funnel %}{% set _ = f.update({x.key: x.n}) %}{% endfor %}
 {% set ns = namespace(rej=0) %}{% for t in ideas %}{% if v.decision(t)[0] == 'Rejected' %}{% set ns.rej = ns.rej + 1 %}{% endif %}{% endfor %}
 <div class="ph1">
-  <div><div class="eyebrow">Trading · Investment Desk</div><h1>Every opportunity the AI considered</h1>
-    <div class="sub">Tap an opportunity to see the full investment thesis, the verified source quote and how it was scored. Rejections are shown as fully as trades.</div></div>
+  <div><div class="eyebrow">Trading</div><h1>Investment Desk</h1>
+    <div class="sub">{{ '{:,}'.format(f.analysed or 0) }} opportunities analysed · {{ f.thesis or 0 }} theses written · {{ f.executed or 0 }} executed. Click one to open its memo.</div></div>
   <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','Pilot')] %}<a href="{{ link('/karthik/desk', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
-</div>
-
-<div class="sumnums">
-  <div><div class="l">Analysed</div><div class="v">{{ '{:,}'.format(f.analysed or 0) }}</div><div class="note">from {{ '{:,}'.format(f.collected or 0) }} news items</div></div>
-  <div><div class="l">Theses written</div><div class="v goldc">{{ f.thesis or 0 }}</div><div class="note">{{ f.verified or 0 }} with a verified source quote</div></div>
-  <div><div class="l">Rejected</div><div class="v">{{ '{:,}'.format(ns.rej) }}</div><div class="note">each with the exact reason</div></div>
-  <div><div class="l">Executed</div><div class="v {{ 'pos' if f.executed }}">{{ f.executed or 0 }}</div><div class="note">{{ f.approved or 0 }} approved by the risk engine</div></div>
 </div>
 
 <div class="panel" id="ideas">
   <div class="hd"><h3>Opportunities</h3><div class="meta" id="stage-tag"></div></div>
   <div class="filters" data-for="ideas">
-    <input data-f="q" placeholder="Search company, headline or reason" style="width:280px">
+    <input data-f="q" placeholder="Search company, headline or reason" style="width:300px">
     <select data-f="dec"><option value="">All decisions</option><option value="executed">Executed</option><option value="approved">Approved</option><option value="pending">Pending risk check</option><option value="rejected">Rejected</option></select>
-    {% set n_scored = ideas|selectattr('score_total')|list|length %}
+    {% set n_scored = ideas|rejectattr('score_total','none')|list|length %}
     <select data-f="scored"><option value="yes" {{ 'selected' if n_scored }}>Scored by the AI ({{ n_scored }})</option><option value="" {{ '' if n_scored else 'selected' }}>All ideas ({{ ideas|length }})</option></select>
-    <input data-f="score_min" type="number" min="0" max="100" placeholder="Min score" style="width:104px">
     <input data-f="reached_min" type="hidden" id="reached_min">
     <span class="cnt"></span>
   </div>
@@ -111,7 +103,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-var cap=10;
+var cap=5;
 function applyCap(){
   var shown=[].filter.call(document.querySelectorAll('details.opp'),function(d){d.classList.remove('capped');return d.style.display!=='none';});
   shown.forEach(function(d,i){if(i>=cap)d.classList.add('capped');});
@@ -120,8 +112,8 @@ function applyCap(){
   var c=document.querySelector('.filters .cnt');if(c)c.textContent='showing '+Math.min(cap,shown.length)+' of '+shown.length+' matching';
 }
 var runIdeas0=alFilter('ideas');
-var runIdeas=function(){if(runIdeas0)runIdeas0();cap=10;applyCap();};
-(function(){var f=document.querySelector('.filters[data-for="ideas"]');if(f){f.addEventListener('input',function(){cap=10;applyCap();});f.addEventListener('change',function(){cap=10;applyCap();});}applyCap();})();
+var runIdeas=function(){if(runIdeas0)runIdeas0();cap=5;applyCap();};
+(function(){var f=document.querySelector('.filters[data-for="ideas"]');if(f){f.addEventListener('input',function(){cap=5;applyCap();});f.addEventListener('change',function(){cap=5;applyCap();});}applyCap();})();
 var stageNames={{ funnel|map(attribute='label')|list|tojson }};
 function pickStage(i,el){
   var inp=document.getElementById('reached_min');var on=el.classList.contains('on');

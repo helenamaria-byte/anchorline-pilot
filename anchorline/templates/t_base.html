@@ -23,9 +23,12 @@
       ('ai', '#ai', 'AI activity', ['desk','intel','audit'], 'M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z'),
       ('pos', '#pos', 'Open positions', ['portfolio'], 'M4 20V10M10 20V4M16 20v-7M22 20H2'),
       ('risk', '#risk', 'Risk status', ['risk','committee','system'], 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z')] %}
+    <a href="{{ link('/karthik') }}" class="{{ 'on' if page == 'command' }}" title="Command Centre"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Command Centre</span></a>
+    <div class="subnav">
     {% for key, anchor, label, pages, d in items %}
-      <a href="{{ link('/karthik') }}{{ anchor }}" class="{{ 'on' if (page in pages and not (page == 'command' and key != 'perf')) }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>
+      <a href="{{ link('/karthik') }}{{ anchor }}" class="sub {{ 'on' if (page in pages and page != 'command') }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>
     {% endfor %}
+    </div>
   </nav>
   <div class="sidefoot">
     <div class="row"><span class="paper">PAPER</span><span class="hide mute">simulated money</span></div>

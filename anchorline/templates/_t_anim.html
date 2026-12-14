@@ -1,0 +1,117 @@
+{# Motion layer (Anime.js v4). Display only: never changes a value, every number ends on the server's exact text.
+   Off for prefers-reduced-motion; if the library fails to load, the page simply shows without motion. #}
+<script>
+(function(){
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var d = document.documentElement; d.classList.add('al-anim');
+  setTimeout(function(){ d.classList.remove('al-anim'); }, 2500);  // failsafe: never leave content hidden
+})();
+</script>
+<style>
+.al-anim .content,.al-on .content,.al-on .opp .body{animation:none}
+.al-anim [data-al-in]{opacity:0}
+.meter i,.bar i,.rubric i{will-change:width}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/animejs@4.2.2/dist/bundles/anime.umd.min.js"
+        integrity="sha384-WxuE+98aTTR32yUCKdZWcpkcOiw9u2Hq1AiAnXM2Dts06K0D23kYXesJSuq1OeLZ"
+        crossorigin="anonymous" defer></script>
+<script>
+(function(){
+  var root = document.documentElement;
+  var ENTER = ['.content > *', '.exec-top', '.exec > *', 'body > header', '.hero .hcard', '.wrap > .card',
+               '.wrap > .grid > *', '.wrap > section', '.strip > .stat', '.kpis > div', '.tiles > .tile',
+               '.safe > *', '.opp:not(.capped)'];
+  var COUNT = ['.hero .val', '.stat .v', '.kpis .v', '.side1 .v', '.tile .v', '.hcard .big', '.card .v', '.sumnums .v'];
+  var BARS = ['.meter i', '.bar i', '.rubric i'];
+
+  function q(sels, scope){
+    var seen = new Set(), out = [];
+    sels.forEach(function(s){ (scope || document).querySelectorAll(s).forEach(function(el){
+      if (!seen.has(el)) { seen.add(el); out.push(el); } }); });
+    return out;
+  }
+  function visible(el){ return el.offsetParent !== null || getComputedStyle(el).position === 'fixed'; }
+
+  // mark entrance targets early so the CSS keeps them hidden until animated (outermost only)
+  document.addEventListener('DOMContentLoaded', function(){
+    var A = window.anime;
+    var reduced = !root.classList.contains('al-anim');
+    if (!A || reduced) { root.classList.remove('al-anim'); return; }
+    root.classList.add('al-on');   // Anime.js owns motion from here: the CSS fades stay off
+
+    // ---- 1. staggered entrance --------------------------------------------------
+    var all = q(ENTER).filter(visible);
+    var set = new Set(all);
+    var enter = all.filter(function(el){        // children animate with their own stagger only when parent isn't animated
+      for (var p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false; return true; });
+    var inner = all.filter(function(el){ return enter.indexOf(el) < 0; });
+    enter.forEach(function(el){ el.setAttribute('data-al-in', ''); });
+    A.animate(enter, {opacity: [0, 1], translateY: [14, 0], duration: 620, ease: 'outCubic',
+                      delay: A.stagger(55, {start: 40}),
+                      onComplete: function(){ enter.forEach(function(el){ el.removeAttribute('data-al-in'); el.style.transform = ''; }); }});
+    if (inner.length) A.animate(inner, {opacity: [0, 1], scale: [.97, 1], duration: 520, ease: 'outCubic',
+                                        delay: A.stagger(35, {start: 180}),
+                                        onComplete: function(){ inner.forEach(function(el){ el.style.transform = ''; }); }});
+    root.classList.remove('al-anim');
+
+    // ---- 2. numbers count up and land on the exact server text -------------------
+    var NUM = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?/;
+    q(COUNT).filter(visible).forEach(function(el, i){
+      var node = null;
+      for (var k = 0; k < el.childNodes.length; k++) {
+        var c = el.childNodes[k]; if (c.nodeType === 3 && NUM.test(c.nodeValue)) { node = c; break; } }
+      if (!node) return;
+      var orig = node.nodeValue, m = orig.match(NUM);
+      var target = parseFloat(m[0].replace(/,/g, '')); if (!(target > 0)) return;
+      var dec = m[2] ? m[2].length - 1 : 0, commas = m[1].indexOf(',') >= 0 || target >= 10000;
+      var pre = orig.slice(0, m.index), post = orig.slice(m.index + m[0].length);
+      var o = {n: target >= 1000 ? target * 0.94 : 0};
+      function fmt(n){ var s = n.toFixed(dec); if (commas) { var p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); s = p.join('.'); } return s; }
+      node.nodeValue = pre + fmt(o.n) + post;
+      A.animate(o, {n: target, duration: 1100, delay: 120 + i * 40, ease: 'outExpo',
+                    onUpdate: function(){ node.nodeValue = pre + fmt(o.n) + post; },
+                    onComplete: function(){ node.nodeValue = orig; }});
+    });
+
+    // ---- 3. meters and bars fill from zero -----------------------------------
+    var bars = q(BARS).filter(visible);
+    bars.forEach(function(b){ b.dataset.alW = b.style.width || getComputedStyle(b).width; b.style.transition = 'none'; b.style.width = '0%'; });
+    A.animate(bars, {width: function(b){ return b.dataset.alW; }, duration: 900, ease: 'outQuart',
+                     delay: A.stagger(45, {start: 260}),
+                     onComplete: function(){ bars.forEach(function(b){ b.style.transition = ''; }); }});
+
+    // ---- 4. Investment Desk: newly revealed cards, opened memos -------------------
+    new MutationObserver(function(muts){
+      var shown = [];
+      muts.forEach(function(m){ var el = m.target;
+        if (el.classList && el.classList.contains('opp') && !el.classList.contains('capped') &&
+            (m.oldValue || '').indexOf('capped') >= 0 && el.style.display !== 'none') shown.push(el); });
+      if (shown.length) A.animate(shown, {opacity: [0, 1], translateY: [12, 0], duration: 450, ease: 'outCubic',
+                                          delay: A.stagger(30), onComplete: function(){ shown.forEach(function(el){ el.style.transform = ''; }); }});
+    }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true});
+
+    document.addEventListener('toggle', function(e){
+      var det = e.target; if (!det.open || !det.matches || !det.matches('details')) return;
+      var parts = det.querySelectorAll(':scope > :not(summary)');
+      var bodyBars = det.querySelectorAll('.rubric i, .meter i, .bar i');
+      A.animate(parts, {opacity: [0, 1], translateY: [8, 0], duration: 380, ease: 'outCubic', delay: A.stagger(40),
+                        onComplete: function(){ parts.forEach(function(el){ el.style.transform = ''; }); }});
+      bodyBars.forEach(function(b){ var w = b.style.width; b.style.transition = 'none'; b.style.width = '0%';
+        A.animate(b, {width: w, duration: 700, delay: 120, ease: 'outQuart', onComplete: function(){ b.style.transition = ''; }}); });
+    }, true);
+
+    // ---- 5. soft refresh (every 90 s): fade the refreshed regions in -------------
+    document.querySelectorAll('[data-swap]').forEach(function(region){
+      new MutationObserver(function(){
+        A.animate(region, {opacity: [.35, 1], duration: 500, ease: 'outQuad'});
+      }).observe(region, {childList: true});
+    });
+
+    // ---- 6. gentle lift on hover for cards and stat tiles ------------------------
+    q(['.stat', '.kpis > div', '.tile', '.card', '.opp']).forEach(function(el){
+      el.addEventListener('mouseenter', function(){ A.animate(el, {translateY: -2, duration: 220, ease: 'outQuad'}); });
+      el.addEventListener('mouseleave', function(){ A.animate(el, {translateY: 0, duration: 260, ease: 'outQuad'}); });
+    });
+  });
+})();
+</script>

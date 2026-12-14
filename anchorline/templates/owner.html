@@ -30,7 +30,8 @@
 {% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
 {% set down = services|selectattr('state','equalto','down')|list|length %}
 <div class="exec-top">
-  <div class="brand" style="border:0;padding:0;height:auto"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL · OWNER</small></div></div>
+  <div style="display:flex;align-items:center;gap:18px"><a class="brand" href="{{ link('/') }}" style="border:0;padding:0;height:auto;color:inherit"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL · OWNER</small></div></a>
+    <a href="{{ link('/') }}" style="font-size:13px">← All dashboards</a><a href="{{ link('/karthik') }}" style="font-size:13px">Investment head</a><a href="{{ link('/family/07') }}" style="font-size:13px">Family 07</a></div>
   <div style="display:flex;gap:10px;align-items:center"><span class="paper">PAPER TRADING PILOT</span><span class="mono mute" style="font-size:11.5px">{{ pilot_start.strftime('%d %b') }} – {{ pilot_end.strftime('%d %b %Y') }} · updated {{ now_txt }}</span></div>
 </div>
 <div class="exec">

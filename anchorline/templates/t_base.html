@@ -15,7 +15,7 @@
 <body data-live="{{ 1 if live_refresh else 0 }}">
 <div class="app" id="app">
 <aside class="side" aria-label="Main navigation">
-  <div class="brand"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL</small></div></div>
+  <a class="brand" href="{{ link('/') }}" title="Back to all dashboards" style="color:inherit"><div class="mark">A</div><div class="wm">ANCHORLINE<small>CAPITAL</small></div></a>
   <nav class="nav" style="padding-top:14px">
     {# Exactly the four Command Centre sections. Detail pages open from links inside each section. #}
     {% set items = [
@@ -28,6 +28,12 @@
     {% for key, anchor, label, pages, d in items %}
       <a href="{{ link('/karthik') }}{{ anchor }}" class="sub {{ 'on' if (page in pages and page != 'command') }}" title="{{ label }}"><svg viewBox="0 0 24 24"><path d="{{ d }}"/></svg><span>{{ label }}</span></a>
     {% endfor %}
+    </div>
+    <div class="ext">
+      <div class="grp" style="padding-top:4px">Switch view</div>
+      <a href="{{ link('/') }}" title="All dashboards"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span>All dashboards</span></a>
+      <a href="{{ link('/owner') }}" title="Owner view"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Owner view</span></a>
+      <a href="{{ link('/family/07') }}" title="Family 07 view"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3zM9 20v-6h6v6"/></svg><span>Family 07 view</span></a>
     </div>
   </nav>
   <div class="sidefoot">

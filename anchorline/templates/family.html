@@ -50,7 +50,7 @@ a{color:var(--green2)}
 <body>
 {% set a = g.account %}{% set p = g.pilot %}{% set share = fam.share_pct / 100 %}
 {% set start_val = p.start_equity * share %}{% set now_val = a.equity * share %}{% set diff = now_val - start_val %}
-<header><div class="wrap"><div class="logo">ANCHORLINE<small>CAPITAL</small></div><span class="pill">{{ fam.name }} · practice portfolio</span></div></header>
+<header><div class="wrap"><a class="logo" href="{{ link('/') }}" style="color:inherit;text-decoration:none">ANCHORLINE<small>CAPITAL</small></a><span style="display:flex;align-items:center;gap:16px"><a href="{{ link('/') }}" style="color:#F3EBDD;font-size:13.5px;text-decoration:none">← All dashboards</a><span class="pill">{{ fam.name }} · practice portfolio</span></span></div></header>
 <section class="hero"><div class="wrap">
   <div class="hcard">
     <div>

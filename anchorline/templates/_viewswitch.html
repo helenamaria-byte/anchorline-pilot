@@ -1,0 +1,20 @@
+{#- View switcher, top right of all three dashboards. Set `vs_active` ('terminal'|'owner'|'family') and
+    optionally `vs_light` (true on the family page's green header) before including. -#}
+<style>
+.vswitch{display:inline-flex;align-items:center;padding:3px;gap:2px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);white-space:nowrap}
+.vswitch a{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font:500 12px/1 "Inter",system-ui,sans-serif;letter-spacing:.01em;color:#9AA7B4;text-decoration:none;transition:background .15s,color .15s}
+.vswitch a:hover{color:#E8EDF2;background:rgba(255,255,255,.06)}
+.vswitch a.on{background:#D5B779;color:#0B1118;font-weight:600}
+.vswitch a.on:hover{background:#D5B779;color:#0B1118}
+.vswitch.light{border-color:rgba(243,235,221,.35);background:rgba(243,235,221,.08)}
+.vswitch.light a{color:rgba(243,235,221,.8)}
+.vswitch.light a:hover{color:#F3EBDD;background:rgba(243,235,221,.12)}
+.vswitch.light a.on{background:#F3EBDD;color:#1F4D3D}
+@media (max-width:760px){.vswitch{flex:none}.vswitch a{padding:5px 8px;font-size:11px}.top .cell .mute{display:none}}
+@media (max-width:480px){.vswitch a{padding:4px 7px;font-size:10.5px}.vs-hide-xs{display:none!important}.top .mkt{font-size:0;gap:0}.top .mkt .dot{margin:0}}
+</style>
+<nav class="vswitch{{ ' light' if vs_light }}" aria-label="Switch dashboard view">
+  <a href="{{ link('/karthik') }}" class="{{ 'on' if vs_active == 'terminal' }}" title="Investment head · trading terminal"{% if vs_active == 'terminal' %} aria-current="page"{% endif %}>Terminal</a>
+  <a href="{{ link('/owner') }}" class="{{ 'on' if vs_active == 'owner' }}" title="Owner · executive summary"{% if vs_active == 'owner' %} aria-current="page"{% endif %}>Executive</a>
+  <a href="{{ link('/family/07') }}" class="{{ 'on' if vs_active == 'family' }}" title="Family point of contact · Family 07 view"{% if vs_active == 'family' %} aria-current="page"{% endif %}>Family 07</a>
+</nav>

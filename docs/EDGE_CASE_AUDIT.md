@@ -12,9 +12,9 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 
 | | Before | After |
 |---|---|---|
-| PASS | 49 | 74 |
-| PARTIAL | 23 | 12 |
-| FAIL | 14 | 0 (#36 early close is counted under PARTIAL) |
+| PASS | 49 | 75 |
+| PARTIAL | 22 | 11 |
+| FAIL | 15 | 0 (#36 early close is counted under PARTIAL) |
 | NOT TESTED | 0 | 0 |
 
 ### What was fixed (P0 first)
@@ -147,7 +147,7 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 |---|---|---|---|
 | 71 | Workflow fails halfway | PARTIAL → PASS | Every step is idempotent (claims, `client_order_id`, leases); the loop now re-queues itself |
 | 72 | Jobs overlap | PARTIAL → PASS | `test_04_72_*` |
-| 73 | Neon unavailable | **PARTIAL (not fixed)** | Entries fail closed. Broker-side stop/target legs keep protecting positions, but time exits and kill-switch selling need the database and pause until it returns |
+| 73 | Neon unavailable | FAIL → PASS | Before: the fast tick **crashed** on its first step (the error logger itself hit the database), so no exit ran. Now `jobs.fast_tick` pings the database first; if it is down, `execution.exits_without_db` enforces the kill switch, holding deadline, pilot end and cap from broker data only (entry date from the broker's buy fill, sessions from its calendar). Limits are the stricter of the committee defaults and the last version seen. No entries. `db.log_event` and job records never raise (`tests/test_db_outage.py`, 11 tests, every DB call made to fail) |
 | 74 | Gmail unavailable | PASS | An IMAP error is logged; the UID cursor does not advance, so the mail is retried |
 | 75 | Gemini errors | PASS | as #27 |
 | 76 | Alpaca slow | FAIL → PASS | as #10 |
@@ -166,6 +166,5 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 | 52 | A contradictory email is applied as the model read it | `inbox.classify` | Decline when two values for one key appear | Fake model returning `ambiguous=False` for "raise min score to 70 … keep it at 65" |
 | 61 | The dashboard implies live valuation | `views` | Show price as-of time | Fake snapshot with an old timestamp |
 | 64 | Cash-driven outperformance reads as AI alpha | `t_performance.html` | State "invested x% of the time" beside the excess return | 0 trades, SPY −1% |
-| 73 | DB outage pauses time exits | `jobs.fast_tick` | Broker-only fallback: kill-switch check and deadline sells from a cached sell-by list | `db.use_engine` pointed at an unreachable URL in a test |
 | 79 | Limit price from a stale reference when the snapshot is empty | `execution.enter_pending` | Skip the entry when there is no live quote | Fake `snapshots` returning `{}` |
 | 19–21 | Model misreads a mixed or multi-company article | `prompts.THESIS_SYSTEM` | Keep code gates; extend `evals/` with these three cases | Run `evals/` against the model with crafted articles |

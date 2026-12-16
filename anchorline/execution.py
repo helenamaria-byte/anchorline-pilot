@@ -18,6 +18,8 @@ from .risk import (Book, OpenTrade, Proposal, bracket_prices, breaches, check_en
 from .settings import settings
 from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth_session, parse_iso, weekday_sessions
 
+OUTAGE_LOOKBACK_DAYS = 14  # a position with no buy fill in this window is past any holding limit
+
 ENTRY_TTL_MIN = 20          # cancel an unfilled entry after this long (no chasing)
 PROPOSAL_TTL_HOURS = 20     # a proposal not executed by then expires
 ACTIVE = ("submitting", "submitted", "open", "exiting")
@@ -416,3 +418,71 @@ def spy_baseline(alp: Alpaca) -> float | None:
     except Exception:
         return None
     return None
+
+
+# ---------------- database outage: broker-only exits ----------------
+
+def _broker_entry_date(alp: Alpaca, symbol: str, now) -> date | None:
+    """ET date of the latest filled buy for this symbol, from the broker's own order history.
+    Raises on an API error (caller retries next tick); None = no buy within the lookback window."""
+    after = iso(now_utc() - timedelta(days=OUTAGE_LOOKBACK_DAYS))
+    fills = [o for o in alp.orders(status="closed", symbols=[symbol], after=after)
+             if o.get("side") == "buy" and float(o.get("filled_qty") or 0) > 0 and o.get("filled_at")]
+    if not fills:
+        return None
+    return parse_iso(max(fills, key=lambda o: o["filled_at"])["filled_at"]).astimezone(ET).date()
+
+
+def exits_without_db(alp: Alpaca) -> dict:
+    """Exits when the database is unreachable. Uses only the broker and the environment settings, never Neon.
+
+    Enforces the committee's exit rules from broker data alone: total kill switch (equity vs pilot start),
+    holding deadline (sessions from the broker calendar, counted from the broker's buy fill), pilot end and
+    the per-stock cap. Stop-loss and take-profit stay with the bracket legs at the broker. No entries.
+    Limits are the stricter of the committee defaults and the last conditions seen (outage_conditions).
+    """
+    s = settings()
+    now = now_et()
+    cond = cmod.outage_conditions()
+    acct = alp.account()
+    assert_paper_account(acct)
+    equity = float(acct["equity"])
+    positions = {p["symbol"]: float(p["market_value"]) for p in alp.positions()}
+    stats: dict = {"mode": "broker_only", "exits": 0, "failed": 0, "skipped": 0, "sold": []}
+    if not positions:
+        return stats
+    kill = s.pilot_start_equity > 0 and round((equity / s.pilot_start_equity - 1) * 100, 6) <= -cond.total_loss_flatten_pct
+    try:
+        sess = alp.calendar(now.date() - timedelta(days=OUTAGE_LOOKBACK_DAYS), now.date() + timedelta(days=20))
+    except Exception:
+        sess = weekday_sessions(now.date() - timedelta(days=OUTAGE_LOOKBACK_DAYS), now.date() + timedelta(days=20))
+    for sym, mv in sorted(positions.items()):
+        reason = None
+        if cond.flatten_now:
+            reason = "flatten_instruction"
+        elif kill:
+            reason = "kill_switch"
+        elif equity > 0 and round(mv / equity * 100, 6) >= round(cond.max_position_pct - 0.2, 6):
+            reason = "cap_guard"
+        else:
+            try:
+                entry = _broker_entry_date(alp, sym, now)
+            except Exception:
+                stats["skipped"] += 1  # can't tell how long it has been held: try again next tick
+                continue
+            if entry is None:
+                reason = "time_limit"  # no buy fill in 14 days: older than any allowed hold
+            else:
+                dl = min(nth_session(sess, entry, cond.max_hold_sessions), s.pilot_end)
+                if now >= at_et(dl, cond.exit_sweep_et) or now.date() > dl:
+                    reason = "pilot_end" if dl == s.pilot_end else "time_limit"
+        if not reason:
+            continue
+        if _sell(alp, sym):
+            stats["exits"] += 1
+            stats["sold"].append(f"{sym}:{reason}")
+        else:
+            stats["failed"] += 1
+    if stats["sold"] or stats["failed"]:
+        print(f"[anchorline] database unreachable: broker-only exits {stats}", flush=True)
+    return stats

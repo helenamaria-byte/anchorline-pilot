@@ -29,9 +29,12 @@ def _step(results: dict, name: str, fn, *args):
 
 def _record(job: str, started: str, results: dict) -> None:
     ok = not any(isinstance(v, str) and v.startswith("ERROR") for v in results.values())
-    db.run(insert(db.job_runs).values(job=job, started_at=started, finished_at=iso(now_utc()), ok=ok,
-                                      detail=str(results)[:4000]))
-    db.kv_set(f"heartbeat:{job}", iso(now_utc()))
+    try:
+        db.run(insert(db.job_runs).values(job=job, started_at=started, finished_at=iso(now_utc()), ok=ok,
+                                          detail=str(results)[:4000]))
+        db.kv_set(f"heartbeat:{job}", iso(now_utc()))
+    except Exception as e:  # no heartbeat is written, so the dashboard correctly shows the engine as stale
+        print(f"[anchorline] {job} run not recorded ({e.__class__.__name__}): {str(results)[:500]}", flush=True)
 
 
 def fast_tick() -> dict:
@@ -41,6 +44,17 @@ def fast_tick() -> dict:
 
     started = iso(now_utc())
     res: dict = {}
+    if not db.ping():
+        # Database down: entries stop (they need the ledger), but positions must still be exited on time.
+        res["database"] = "ERROR unreachable: broker-only exits"
+        try:
+            alp = Alpaca()
+            if alp.clock().get("is_open"):
+                res["exits"] = execution.exits_without_db(alp)
+        except Exception as e:
+            res["broker"] = f"ERROR {e}"
+        print(f"[anchorline] fast tick without database: {res}", flush=True)
+        return res
     _step(res, "inbox", inbox.process_inbox)
     try:
         alp = Alpaca()

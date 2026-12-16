@@ -308,7 +308,21 @@ def release(name: str) -> None:
 
 
 def log_event(level: str, kind: str, message: str) -> None:
-    try_insert(events, {"at": iso(now_utc()), "level": level, "kind": kind, "message": message[:4000]})
+    """Never raises: an error handler that crashes on a database outage would stop the exits behind it."""
+    try:
+        try_insert(events, {"at": iso(now_utc()), "level": level, "kind": kind, "message": message[:4000]})
+    except Exception as e:
+        print(f"[anchorline] {level} {kind}: {message[:500]} (not stored: {e.__class__.__name__})", flush=True)
+
+
+def ping() -> bool:
+    """Can we reach the database right now?"""
+    try:
+        with engine().connect() as c:
+            c.execute(select(1))
+        return True
+    except Exception:
+        return False
 
 
 def update_trade(trade_id: str, **values) -> None:

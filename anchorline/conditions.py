@@ -240,7 +240,23 @@ def apply_diff(cond: Conditions, diff: dict[str, Any], authorized_domain: str) -
 
 # ---------- storage ----------
 
+_last_known: Conditions | None = None  # last conditions read in this process (used only if the DB is down)
+
+
+def outage_conditions() -> Conditions:
+    """Conditions for broker-only exits while the database is unreachable: the stricter of the committee
+    defaults and the last version this process saw, so an outage can never loosen a limit."""
+    d, k = Conditions(), (_last_known or Conditions())
+    sweep = min(d.exit_sweep_et, k.exit_sweep_et, key=_minutes)
+    return d.model_copy(update={
+        "max_hold_sessions": min(d.max_hold_sessions, k.max_hold_sessions),
+        "max_position_pct": min(d.max_position_pct, k.max_position_pct),
+        "total_loss_flatten_pct": min(d.total_loss_flatten_pct, k.total_loss_flatten_pct),
+        "exit_sweep_et": sweep, "flatten_now": k.flatten_now})
+
+
 def current() -> tuple[int, Conditions]:
+    global _last_known
     r = db.one(select(db.conditions).order_by(db.conditions.c.version.desc()).limit(1))
     if r is None:
         c = Conditions()
@@ -249,7 +265,8 @@ def current() -> tuple[int, Conditions]:
             interpretation="Initial pilot conditions (committee rules + design defaults).", declined="{}",
         ))
         r = db.one(select(db.conditions).order_by(db.conditions.c.version.desc()).limit(1))
-    return int(r["version"]), Conditions(**json.loads(r["json"]))
+    _last_known = Conditions(**json.loads(r["json"]))
+    return int(r["version"]), _last_known
 
 
 def save(cond: Conditions, email_id: str | None, interpretation: str, declined: dict) -> int:

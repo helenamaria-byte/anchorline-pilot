@@ -7,7 +7,7 @@
 </div>
 <div class="strip" style="margin-bottom:14px">
   <div class="stat"><div class="l">Anchorline</div><div class="v {{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}">{{ a.pilot_ret_pct|pct }}</div><div class="s">{{ a.pilot_pnl|spnl }}</div></div>
-  <div class="stat"><div class="l">S&amp;P 500</div><div class="v">{{ p.spy_ret_pct|pct }}</div><div class="s">excess {{ '—' if p.excess_ret_pct is none else '%+.2f pts'|format(p.excess_ret_pct) }}</div></div>
+  <div class="stat"><div class="l">S&amp;P 500</div><div class="v">{{ p.spy_ret_pct|pct }}</div><div class="s">excess {{ '—' if p.excess_ret_pct is none else '%+.2f pts'|format(p.excess_ret_pct) }} · <span title="Average share of capital in stocks over the pilot. Beating a falling market while mostly in cash is not stock-picking skill.">invested {{ '%.0f'|format(p.invested_avg_pct or 0) }}% on average</span></div></div>
   <div class="stat"><div class="l">Trades completed</div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px"> / {{ p.target }}</span></div><div class="meter" style="margin-top:6px"><i style="width:{{ [p.completed / p.target * 100, 100]|min }}%;background:var(--gold)"></i></div></div>
   <div class="stat"><div class="l">Win / loss</div><div class="v"><span class="pos">{{ an.wins }}</span> <span class="mute">/</span> <span class="neg">{{ an.losses }}</span></div><div class="s">{{ '—' if p.hit_rate is none else '%.0f%% beat SPY'|format(p.hit_rate) }}</div></div>
   {#<div class="stat"><div class="l">Avg holding period</div><div class="v">{{ '—' if an.avg_hold_h is none else ('%.1fh'|format(an.avg_hold_h)) }}</div><div class="s">limit {{ g.cond.max_hold_sessions }} sessions</div></div>

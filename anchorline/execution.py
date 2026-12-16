@@ -10,11 +10,11 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from . import conditions as cmod
-from . import db, learning
+from . import db, learning, mailer
 from .alpaca import Alpaca, AlpacaError
 from .news import MAX_AGE_HOURS
 from .risk import (Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, daily_pnl_pct, exit_actions,
-                   in_entry_window, ledger_discrepancies, total_pnl_pct, untracked_symbols)
+                   in_entry_window, ledger_discrepancies, sweep_time, total_pnl_pct, untracked_symbols)
 from .settings import settings
 from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth_session, parse_iso, weekday_sessions
 
@@ -26,6 +26,11 @@ ACTIVE = ("submitting", "submitted", "open", "exiting")
 DUPLICATE_WINDOW_HOURS = 24  # one entry per company per 24h: five copies of one story are one event
 KILL_KEY = "kill_switch"
 RECON_KEY = "recon:last"
+QUOTE_MAX_AGE_MIN = 15       # an entry needs a trade print this fresh; otherwise it waits (never the news-time price)
+EXIT_ALERT_AFTER = 3         # failed exit attempts on one trade before the committee is emailed
+OUTAGE_TAG = "outage-"       # client_order_id prefix of sells placed while the database was down
+_OUTAGE_REASONS = {r.replace("_", ""): r for r in
+                   ("flatten_instruction", "kill_switch", "cap_guard", "time_limit", "pilot_end")}
 
 
 def halt_key(d: date) -> str:
@@ -48,6 +53,21 @@ def sessions_around(alp: Alpaca, d: date) -> list[date]:
         s = weekday_sessions(d - timedelta(days=10), d + timedelta(days=20))
     db.kv_set(f"sessions:{d.isoformat()}", [x.isoformat() for x in s])
     return s
+
+
+def session_closes(alp: Alpaca, d: date) -> dict[date, str]:
+    """Session -> close time 'HH:MM' ET around d, so early-close days (13:00) move the sweep and the entry cutoff.
+    Empty on any error: the committee's normal times apply."""
+    key = f"closes:{d.isoformat()}"
+    cached = db.kv_get(key)
+    if cached:
+        return {date.fromisoformat(k): v for k, v in cached.items()}
+    try:
+        closes = alp.calendar_closes(d - timedelta(days=10), d + timedelta(days=20))
+    except Exception:
+        return {}
+    db.kv_set(key, {k.isoformat(): v for k, v in closes.items()})
+    return closes
 
 
 def build_book(alp: Alpaca) -> Book:
@@ -93,6 +113,7 @@ def enter_pending(alp: Alpaca) -> dict:
     if not proposals:
         return stats
     version, cond = cmod.current()
+    close_today = session_closes(alp, now.date()).get(now.date())
     for p in proposals:
         # atomic claim
         if db.run(db.trades.update().where(db.trades.c.id == p["id"]).where(db.trades.c.status == "proposed")
@@ -124,7 +145,19 @@ def enter_pending(alp: Alpaca) -> dict:
                 continue
             book = build_book(alp)
             snap = alp.snapshots([p["ticker"]]).get(p["ticker"]) or {}
-            last = (snap.get("latestTrade") or {}).get("p") or p["ref_price"]
+            trade = snap.get("latestTrade") or {}
+            traded_at = parse_iso(trade.get("t")) if trade.get("t") else None
+            if not trade.get("p"):
+                stale = "no live quote"
+            elif traded_at and now_utc() - traded_at > timedelta(minutes=QUOTE_MAX_AGE_MIN):
+                stale = f"last trade print is {int((now_utc() - traded_at).total_seconds() // 60)} min old"
+            else:
+                stale = None
+            if stale:
+                # never price a limit order off the news-time reference: wait for a live print (expires after 20h)
+                db.update_trade(p["id"], status="proposed", reject_reason=f"waiting: {stale} for {p['ticker']}")
+                continue
+            last = trade["p"]
             ask = (snap.get("latestQuote") or {}).get("ap") or 0
             ref = max(float(last), float(ask or 0)) if ask and float(ask) < float(last) * 1.02 else float(last)
             limit_px = round(ref * 1.003, 2)
@@ -133,7 +166,7 @@ def enter_pending(alp: Alpaca) -> dict:
             prop = Proposal(ticker=p["ticker"], score_total=p["score_total"] or 0, trust=p["trust_at_entry"] or 0.5,
                             price=limit_px, avg_dollar_volume=p["avg_dollar_volume"] or 0, move_pct=move_now,
                             event_type=p["event_type"] or "", sector=p["sector"] or "")
-            dec = check_entry(prop, book, cond, now, is_last_day=(now.date() == s.pilot_end))
+            dec = check_entry(prop, book, cond, now, is_last_day=(now.date() == s.pilot_end), close_et=close_today)
             if not dec.approved:
                 waitable = ("outside the entry window", "max open positions", "cash floor", "daily loss halt",
                             "paused", "already holding or buying", "reconciliation mismatch")
@@ -148,7 +181,7 @@ def enter_pending(alp: Alpaca) -> dict:
             stop_px, target_px = bracket_prices(limit_px, cond)
             # the checks above took broker round-trips: re-check the clock so a 12:59:59 decision
             # cannot reach Alpaca after the 13:00 cutoff
-            if not in_entry_window(now_et(), cond, is_last_day=(now.date() == s.pilot_end)):
+            if not in_entry_window(now_et(), cond, is_last_day=(now.date() == s.pilot_end), close_et=close_today):
                 db.update_trade(p["id"], status="proposed", reject_reason="waiting: outside the entry window")
                 continue
             sent = True  # from here on the broker may have the order even if the call fails
@@ -214,6 +247,10 @@ def _exit_fill(alp: Alpaca, t: dict) -> tuple[float, str, str] | None:
              if o.get("side") == "sell" and o.get("status") == "filled"]
     if sells:
         o = max(sells, key=lambda x: x.get("filled_at") or "")
+        cid = str(o.get("client_order_id") or "")
+        if cid.startswith(OUTAGE_TAG):  # sold by the broker-only fallback: outage-<reason>-<symbol>-<stamp>
+            tag = cid[len(OUTAGE_TAG):].split("-")[0]
+            return float(o["filled_avg_price"]), o["filled_at"], _OUTAGE_REASONS.get(tag, "closed")
         return float(o["filled_avg_price"]), o["filled_at"], t.get("exit_reason") or "closed"
     return None
 
@@ -243,6 +280,8 @@ def reconcile(alp: Alpaca) -> dict:
                             entry_fill_px=float(o["filled_avg_price"]), entry_filled_at=iso(entry_at),
                             exit_deadline=deadline.isoformat())
             stats["filled"] += 1
+            if o["status"] != "filled":
+                _protect_partial(alp, t, o, int(filled))
         elif o["status"] in ("canceled", "expired", "rejected"):
             db.update_trade(t["id"], status="unfilled", reject_reason=f"entry order {o['status']} without a fill")
             stats["unfilled"] += 1
@@ -260,6 +299,11 @@ def reconcile(alp: Alpaca) -> dict:
         ret = (px / entry - 1) * 100
         spy = _spy_return(alp, t["entry_filled_at"], iso(parse_iso(at)))
         abnormal = ret - (spy or 0.0)
+        if reason == "kill_switch" and not db.kv_get(KILL_KEY):
+            # the kill switch fired while the database was down: latch it now, so no entries resume
+            db.kv_set(KILL_KEY, {"at": iso(parse_iso(at)), "total_pct": None, "during_outage": True})
+            db.log_event("breach", "kill_switch", f"pilot loss kill switch fired during a database outage "
+                         f"({t['ticker']} sold); latched: no new entries for the rest of the pilot")
         db.update_trade(t["id"], status="closed", exit_fill_px=px, exit_filled_at=iso(parse_iso(at)),
                         exit_reason=t["exit_reason"] or reason, pnl_usd=round((px - entry) * qty, 2),
                         ret_pct=round(ret, 3), spy_ret_pct=None if spy is None else round(spy, 3),
@@ -273,6 +317,23 @@ def reconcile(alp: Alpaca) -> dict:
         stats["closed"] += 1
     stats["ledger_issues"] = check_ledger(alp)
     return stats
+
+
+def _protect_partial(alp: Alpaca, t: dict, o: dict, filled: int) -> None:
+    """A bracket entry that only partly filled was cancelled. Alpaca's stop/target legs were sized for the full
+    order and may not work for the shares actually bought, so replace them with our own stop + target (OCO)
+    for exactly the filled quantity. If that fails, the software stop/target backstop in exit_actions still
+    sells at the same prices on the next tick."""
+    if filled < 1 or not t.get("stop_px") or not t.get("target_px"):
+        return
+    try:
+        _cancel_symbol_orders(alp, t["ticker"])
+        alp.submit_oco_sell(t["ticker"], filled, float(t["stop_px"]), float(t["target_px"]), f"{t['id']}-oco")
+        db.log_event("warn", "partial_fill_protected", f"{t['ticker']}: only {filled} of {o.get('qty')} shares filled; "
+                     f"stop ${float(t['stop_px']):.2f} / target ${float(t['target_px']):.2f} re-placed for {filled}")
+    except Exception as e:
+        db.log_event("warn", "partial_fill_protected", f"{t['ticker']}: could not re-place stop/target for the "
+                     f"{filled} filled shares ({e}); the software stop/target check covers it every tick")
 
 
 def check_ledger(alp: Alpaca) -> int:
@@ -359,11 +420,12 @@ def exits_and_guards(alp: Alpaca) -> dict:
     # 2. exits
     open_trades = db.rows(select(db.trades).where(db.trades.c.status.in_(("open", "exiting"))))
     sess = sessions_around(alp, now.date())
+    closes = session_closes(alp, now.date())
     ots = [OpenTrade(t["id"], t["ticker"], parse_iso(t["entry_filled_at"]).astimezone(ET).date(),
                      date.fromisoformat(t["exit_deadline"]), book.positions.get(t["ticker"]),
                      qty=int(t["qty"] or 0), stop_px=t["stop_px"], target_px=t["target_px"])
            for t in open_trades if t["ticker"] in book.positions]
-    actions = dict(exit_actions(ots, book, cond, now, sess, s.pilot_end))
+    actions = dict(exit_actions(ots, book, cond, now, sess, s.pilot_end, closes))
     for t in open_trades:
         if t["ticker"] not in book.positions:
             continue
@@ -372,11 +434,18 @@ def exits_and_guards(alp: Alpaca) -> dict:
             continue
         if t["status"] != "exiting":
             db.update_trade(t["id"], status="exiting", exit_reason=reason)
+        fail_key = f"exit_fail:{t['id']}"
         if _sell(alp, t["ticker"]):
             stats["exits"] += 1
+            if db.kv_get(fail_key):
+                db.kv_set(fail_key, 0)
         else:
             stats["failed"] += 1
+            n = int(db.kv_get(fail_key, 0) or 0) + 1
+            db.kv_set(fail_key, n)
             db.log_event("error", "exit_failed", f"could not close {t['ticker']} ({reason}); still held, will retry")
+            if n >= EXIT_ALERT_AFTER and db.claim(f"exit_alert:{t['id']}:{now.date()}"):
+                _alert_exit_failed(t, reason, n)
     # 3. positions the system does not recognise are closed (safety)
     tracked = {t["ticker"] for t in db.rows(select(db.trades.c.ticker).where(db.trades.c.status.in_(ACTIVE)))}
     for sym in untracked_symbols(book.positions, tracked):
@@ -388,6 +457,26 @@ def exits_and_guards(alp: Alpaca) -> dict:
         new, _, _ = cmod.apply_diff(cond, {"flatten_now": False}, s.authorized_domain)
         cmod.save(new, None, "Flatten instruction completed: all positions sold", {})
     return stats
+
+
+def _alert_exit_failed(t: dict, reason: str, attempts: int) -> None:
+    """Email the committee once a day per trade when an exit keeps failing. Never raises."""
+    s = settings()
+    if not s.mail_address or not s.mail_password:
+        return
+    _, cond = cmod.current()
+    to = list(dict.fromkeys(s.report_to + list(cond.extra_report_recipients)))
+    dash = f"\n\nDetail: {s.public_url}/risk" if s.public_url else ""
+    try:
+        mailer.send(to, f"[Anchorline] Exit failing: {t['ticker']} still held",
+                    f"The pilot has tried {attempts} times to sell {t['ticker']} ({reason}) and the broker has not "
+                    f"accepted the sale. It is still held and the system keeps retrying every 2 minutes; the stop-loss "
+                    f"order at the broker remains in place.\n\nNo action is needed unless this continues past the "
+                    f"close. You can close the position in the Alpaca paper dashboard if you prefer.{dash}"
+                    "\n\n— Anchorline news-driven pilot (paper account, automated)")
+        db.log_event("warn", "exit_alert_sent", f"committee emailed: {t['ticker']} exit failed {attempts} times")
+    except Exception as e:
+        db.log_event("error", "exit_alert_failed", f"could not email the committee about {t['ticker']}: {e}")
 
 
 def snapshot_eod(alp: Alpaca) -> None:
@@ -456,6 +545,11 @@ def exits_without_db(alp: Alpaca) -> dict:
         sess = alp.calendar(now.date() - timedelta(days=OUTAGE_LOOKBACK_DAYS), now.date() + timedelta(days=20))
     except Exception:
         sess = weekday_sessions(now.date() - timedelta(days=OUTAGE_LOOKBACK_DAYS), now.date() + timedelta(days=20))
+    try:
+        closes = alp.calendar_closes(now.date(), now.date() + timedelta(days=20))
+    except Exception:
+        closes = {}
+    qty = {p["symbol"]: float(p.get("qty") or 0) for p in alp.positions()}
     for sym, mv in sorted(positions.items()):
         reason = None
         if cond.flatten_now:
@@ -474,11 +568,11 @@ def exits_without_db(alp: Alpaca) -> dict:
                 reason = "time_limit"  # no buy fill in 14 days: older than any allowed hold
             else:
                 dl = min(nth_session(sess, entry, cond.max_hold_sessions), s.pilot_end)
-                if now >= at_et(dl, cond.exit_sweep_et) or now.date() > dl:
+                if now >= at_et(dl, sweep_time(cond, closes.get(dl))) or now.date() > dl:
                     reason = "pilot_end" if dl == s.pilot_end else "time_limit"
         if not reason:
             continue
-        if _sell(alp, sym):
+        if _sell_tagged(alp, sym, qty.get(sym, 0.0), f"{OUTAGE_TAG}{reason.replace('_', '')}-{sym}-{now:%m%d%H%M}"):
             stats["exits"] += 1
             stats["sold"].append(f"{sym}:{reason}")
         else:
@@ -486,3 +580,21 @@ def exits_without_db(alp: Alpaca) -> dict:
     if stats["sold"] or stats["failed"]:
         print(f"[anchorline] database unreachable: broker-only exits {stats}", flush=True)
     return stats
+
+
+def _sell_tagged(alp: Alpaca, symbol: str, qty: float, client_order_id: str) -> bool:
+    """Outage sell carrying its reason in the client order id, so that when the database returns, reconcile
+    records the right exit reason and latches the kill switch if that is why it sold. Falls back to the plain
+    close-position call if the tagged order is refused. Never raises."""
+    try:
+        _cancel_symbol_orders(alp, symbol)
+    except Exception:
+        pass
+    if qty > 0:
+        for i in range(2):
+            try:
+                alp.submit_market_sell(symbol, qty, client_order_id)
+                return True
+            except Exception:
+                time.sleep(1 + i)  # legs may still be cancelling
+    return _sell(alp, symbol)

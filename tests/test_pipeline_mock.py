@@ -92,6 +92,26 @@ class FakeAlpaca:
         if oid in self.orders_ and self.orders_[oid]["status"] in ("new", "accepted"):
             self.orders_[oid]["status"] = "canceled"
 
+    def calendar_closes(self, start, end):
+        return {d: getattr(self, "early_closes", {}).get(d, "16:00") for d in weekday_sessions(start, end)}
+
+    def submit_oco_sell(self, symbol, qty, stop_px, target_px, client_order_id):
+        oid = f"o{next(self.ids)}"
+        self.orders_[oid] = {"id": oid, "client_order_id": client_order_id, "symbol": symbol, "qty": str(qty),
+                             "filled_qty": "0", "side": "sell", "status": "new", "order_class": "oco",
+                             "stop_price": str(stop_px), "limit_price": str(target_px)}
+        return self.orders_[oid]
+
+    def submit_market_sell(self, symbol, qty, client_order_id):
+        p = self.pos.pop(symbol)
+        px = getattr(self, "sell_px", 53.0)
+        self.cash += p["qty"] * px
+        oid = f"o{next(self.ids)}"
+        self.orders_[oid] = {"id": oid, "client_order_id": client_order_id, "symbol": symbol, "qty": str(qty),
+                             "filled_qty": str(qty), "side": "sell", "status": "filled",
+                             "filled_avg_price": str(px), "filled_at": "2026-12-16T20:31:00Z", "limit_price": None}
+        return self.orders_[oid]
+
     def close_position(self, symbol):
         p = self.pos.pop(symbol)
         self.cash += p["qty"] * 53.0

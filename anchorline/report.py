@@ -64,6 +64,12 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
             account = {"equity": float(a["equity"]), "cash": float(a["cash"]),
                        "last_equity": float(a.get("last_equity") or a["equity"]), "live": True}
             positions = {p["symbol"]: p for p in alp.positions()}
+            try:
+                is_open = bool(alp.clock().get("is_open"))
+            except Exception:
+                is_open = None
+            account["price_note"] = (f"Alpaca marks as of {now_et():%H:%M} ET" if is_open else
+                                     f"last close prices (market closed), as of {now_et():%H:%M} ET")
         except Exception:
             account = None
     snaps = db.rows(select(db.snapshots).order_by(db.snapshots.c.day))
@@ -71,7 +77,9 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
         last = snaps[-1] if snaps else None
         account = {"equity": last["equity"] if last else s.pilot_start_equity,
                    "cash": last["cash"] if last else s.pilot_start_equity,
-                   "last_equity": last["equity"] if last else s.pilot_start_equity, "live": False}
+                   "last_equity": last["equity"] if last else s.pilot_start_equity, "live": False,
+                   "price_note": (f"broker unreachable: showing the {last['day']} closing snapshot" if last
+                                  else "broker unreachable: no prices yet")}
     eq = account["equity"]
     account["cash_pct"] = account["cash"] / eq * 100 if eq else 0
     account["day_pnl"] = eq - account["last_equity"]
@@ -111,6 +119,11 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
         pass
     spy_ret = (spy_now / spy_base - 1) * 100 if spy_base and spy_now else None
     curve = [{"day": r["day"], "equity": r["equity"], "spy": r["spy_close"]} for r in snaps if r["day"] >= s.pilot_start.isoformat()]
+    # share of capital actually invested (daily closes + now): a cash-heavy book that beats a falling market is
+    # avoiding the market, not showing stock-picking skill
+    inv = [1 - r["cash"] / r["equity"] for r in snaps if r["day"] >= s.pilot_start.isoformat() and r["equity"]]
+    inv.append(1 - account["cash"] / eq if eq else 0.0)
+    invested_avg_pct = max(0.0, sum(inv) / len(inv) * 100)
     peak, mdd = s.pilot_start_equity, 0.0
     for e in [c["equity"] for c in curve] + [eq]:
         peak = max(peak, e)
@@ -122,7 +135,7 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
         "hit_rate": (len(wins) / len(closed_all) * 100) if closed_all else None,
         "realized_pnl": sum(t.get("pnl_usd") or 0 for t in closed_all),
         "spy_ret_pct": spy_ret, "excess_ret_pct": (account["pilot_ret_pct"] - spy_ret) if spy_ret is not None else None,
-        "max_drawdown_pct": mdd, "breaches": len(breaches),
+        "max_drawdown_pct": mdd, "breaches": len(breaches), "invested_avg_pct": invested_avg_pct,
         "best": max(closed_all, key=lambda t: t.get("pnl_usd") or 0) if closed_all else None,
         "worst": min(closed_all, key=lambda t: t.get("pnl_usd") or 0) if closed_all else None,
     }

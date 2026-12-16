@@ -77,6 +77,11 @@ class Alpaca:
         data = self._req("GET", f"{self.t}/v2/calendar", params={"start": start.isoformat(), "end": end.isoformat()})
         return [date.fromisoformat(x["date"]) for x in data]
 
+    def calendar_closes(self, start: date, end: date) -> dict[date, str]:
+        """Session date -> market close 'HH:MM' ET (13:00 on early-close days)."""
+        data = self._req("GET", f"{self.t}/v2/calendar", params={"start": start.isoformat(), "end": end.isoformat()})
+        return {date.fromisoformat(x["date"]): str(x.get("close") or "16:00")[:5] for x in data}
+
     def asset(self, symbol: str) -> dict | None:
         try:
             return self._req("GET", f"{self.t}/v2/assets/{symbol}")
@@ -121,6 +126,20 @@ class Alpaca:
             "stop_loss": {"stop_price": f"{stop_px:.2f}"},
             "client_order_id": client_order_id,
         }
+        return self._req("POST", f"{self.t}/v2/orders", retry=False, json=body)
+
+    def submit_oco_sell(self, symbol: str, qty: int, stop_px: float, target_px: float, client_order_id: str) -> dict:
+        """Stop-loss + take-profit for shares already held (used when a partial fill left the bracket legs unusable)."""
+        body = {
+            "symbol": symbol, "qty": str(qty), "side": "sell", "type": "limit", "time_in_force": "gtc",
+            "order_class": "oco", "take_profit": {"limit_price": f"{target_px:.2f}"},
+            "stop_loss": {"stop_price": f"{stop_px:.2f}"}, "client_order_id": client_order_id,
+        }
+        return self._req("POST", f"{self.t}/v2/orders", retry=False, json=body)
+
+    def submit_market_sell(self, symbol: str, qty: float, client_order_id: str) -> dict:
+        body = {"symbol": symbol, "qty": f"{qty:g}", "side": "sell", "type": "market", "time_in_force": "day",
+                "client_order_id": client_order_id}
         return self._req("POST", f"{self.t}/v2/orders", retry=False, json=body)
 
     def cancel_order(self, order_id: str) -> None:

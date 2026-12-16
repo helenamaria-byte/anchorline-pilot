@@ -10,12 +10,28 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 
 86 checks: the 80 numbered items, plus "fast job twice", "positive vs material vs priced in", "entry day = session 1", and extras A, B and C. Items 43–50 count as eight.
 
-| | Before | After |
-|---|---|---|
-| PASS | 49 | 75 |
-| PARTIAL | 22 | 11 |
-| FAIL | 15 | 0 (#36 early close is counted under PARTIAL) |
-| NOT TESTED | 0 | 0 |
+| | Before | After round 1 | After round 2 (16 Dec, `tests/test_open_items.py`) |
+|---|---|---|---|
+| PASS | 49 | 75 | 82 |
+| PARTIAL | 22 | 11 | 4 (#19, #20, #21 and "priced in": model judgement, covered by code gates plus evals) |
+| FAIL | 15 | 0 | 0 |
+| NOT TESTED | 0 | 0 | 0 |
+
+Full suite after round 2: **191 passed**.
+
+### Round 2: the items left open after round 1
+
+| # | Problem | Fix | Where |
+|---|---|---|---|
+| 9 | Alpaca down during an exit | PARTIAL → PASS | `test_09_*`: retries every 2 min, status stays `exiting`, other exits proceed; the committee is emailed after 3 failures (`test_open_items.py::test_09_*`) |
+| 11 | Partial fill | PARTIAL → PASS | Recorded at the filled quantity; own stop + target placed for the filled shares, with the software backstop if that fails (`test_open_items.py::test_11_*`) |
+| 36 | Early close or holiday | PARTIAL → PASS | Holidays: Alpaca calendar (`test_35_36_*`). Early close: sweep 30 min and entry cutoff 60 min before the calendar close (`test_open_items.py::test_36_*`) |
+| 52 | Contradictory instructions | PARTIAL → PASS | Two different values for one setting: nothing changes and Karthik is asked (`test_open_items.py::test_52_*`; eval `E23`) |
+| 61 | Prices stale but broker up | PARTIAL → PASS | Positions carry an as-of label (`test_open_items.py::test_61_*`) |
+| 64 | S&P falls while in cash | PARTIAL → PASS | "Invested x% on average" beside the excess return (`test_open_items.py::test_64_*`) |
+| 79 | Missing field in an API reply | PARTIAL → PASS | Missing account fields raise, so nothing trades. No live trade print (or one over 15 min old): the entry waits (`test_open_items.py::test_79_*`) |
+| 73 (follow-up) | A kill switch fired during a database outage was not latched afterwards; better fills could re-open entries. | Outage sells carry their reason in the order id (`outage-killswitch-…`). When the database returns, reconcile records the reason and latches the kill switch. | `execution._sell_tagged`, `_exit_fill`, `reconcile` |
+| 19–21 | No eval cases for mixed, misleading-headline or multi-company articles. | Added `N07` (beat but guidance cut), `N08` (positive headline, negative body), `N09` (another company's news mentioning Acme) and `E23` (contradictory email). | `evals/` |
 
 ### What was fixed (P0 first)
 
@@ -156,15 +172,10 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 | 79 | Missing field in an API reply | PARTIAL | Missing account fields raise, so nothing trades. A snapshot with no last trade falls back to the proposal's reference price for the **limit** (it can only fill at or below that), so no overpayment, but it is a default |
 | 80 | Heartbeats stop | PASS | as #60 |
 
-## Still open, and how to reproduce safely
+## Still open
 
-| # | What could go wrong | Component | Safe behaviour | Reproduce (mocks only) |
-|---|---|---|---|---|
-| 9 | An exit keeps failing and nobody is notified outside the dashboard | `execution.exits_and_guards` | Email the committee after N failed attempts | `test_09_*` with `down` left True for 10 ticks |
-| 11 | Bracket legs detached after a partial fill | Alpaca bracket semantics | Software backstop (added); confirm against the paper API | Paper account: place a large limit bracket on a thin stock, cancel after a partial fill, inspect `legs` |
-| 36 | An early-close day misses the 15:30 sweep | `risk.exit_actions` (`exit_sweep_et`) | Sweep 30 min before that day's close from `/v2/calendar` | Feed a calendar with a 13:00 close into `exit_actions` at 13:30 |
-| 52 | A contradictory email is applied as the model read it | `inbox.classify` | Decline when two values for one key appear | Fake model returning `ambiguous=False` for "raise min score to 70 … keep it at 65" |
-| 61 | The dashboard implies live valuation | `views` | Show price as-of time | Fake snapshot with an old timestamp |
-| 64 | Cash-driven outperformance reads as AI alpha | `t_performance.html` | State "invested x% of the time" beside the excess return | 0 trades, SPY −1% |
-| 79 | Limit price from a stale reference when the snapshot is empty | `execution.enter_pending` | Skip the entry when there is no live quote | Fake `snapshots` returning `{}` |
-| 19–21 | Model misreads a mixed or multi-company article | `prompts.THESIS_SYSTEM` | Keep code gates; extend `evals/` with these three cases | Run `evals/` against the model with crafted articles |
+| # | What could go wrong | Why it stays PARTIAL | Guard in place |
+|---|---|---|---|
+| 19–21, "priced in" | The model misreads a mixed, misleading or multi-company article | Reading an article is judgement; code cannot prove the model right | Verbatim quote, tagged ticker, direction, score and price-move gates in code; eval cases `N07`–`N09` (`python evals/run_evals.py` or `/api/admin/evals`) |
+
+Not exercised in production yet: the outage fallback (needs a real Neon outage), the partial-fill OCO (needs a partial fill) and the early-close timing (next early close is 24 Dec, after the pilot).

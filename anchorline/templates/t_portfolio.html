@@ -28,7 +28,7 @@
 </div>
 
 <div class="panel" style="margin-bottom:14px">
-  <div class="hd"><h3>Open positions</h3></div>
+  <div class="hd"><h3>Open positions</h3><div class="meta">{{ a.price_note or '' }}</div></div>
   <div class="bd tight tw" data-swap="open">
   {% if g.open or g.submitted %}
   <table class="t"><thead><tr><th>Company</th><th class="n">Qty</th><th class="n">Entry</th><th class="n">Value</th><th class="n">Alloc.</th><th class="n">Unrealised</th><th class="n">Stop-loss</th><th class="n">Take-profit</th><th>Sell-by</th><th>Status</th></tr></thead><tbody>

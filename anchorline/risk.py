@@ -73,18 +73,45 @@ def total_pnl_pct(book: Book) -> float:
     return round((book.equity / book.pilot_start_equity - 1) * 100, 6)
 
 
-def in_entry_window(now: datetime, cond: Conditions, is_last_day: bool) -> bool:
-    t = now.astimezone(ET).time()
+REGULAR_CLOSE_ET = "16:00"
+EARLY_CLOSE_SWEEP_MIN = 30     # sweep this long before the day's close (15:30 on a normal day)
+EARLY_CLOSE_ENTRY_MIN = 60     # no new entries in the last hour of a shortened session
+
+
+def _shift(hm: str, minutes: int) -> str:
+    t = hhmm(hm)
+    m = max(0, t.hour * 60 + t.minute + minutes)
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _earlier(a: str, b: str) -> str:
+    return a if hhmm(a) <= hhmm(b) else b
+
+
+def sweep_time(cond: Conditions, close_et: str | None = None) -> str:
+    """Exit sweep for a session: the committee's time, pulled earlier on an early-close day (e.g. 12:30 for 13:00)."""
+    return _earlier(cond.exit_sweep_et, _shift(close_et or REGULAR_CLOSE_ET, -EARLY_CLOSE_SWEEP_MIN))
+
+
+def entry_cutoff(cond: Conditions, is_last_day: bool, close_et: str | None = None) -> str:
     cutoff = cond.last_day_entry_cutoff_et if is_last_day else cond.entry_cutoff_et
+    if close_et and hhmm(close_et) < hhmm(REGULAR_CLOSE_ET):
+        cutoff = _earlier(cutoff, _shift(close_et, -EARLY_CLOSE_ENTRY_MIN))
+    return cutoff
+
+
+def in_entry_window(now: datetime, cond: Conditions, is_last_day: bool, close_et: str | None = None) -> bool:
+    t = now.astimezone(ET).time()
+    cutoff = entry_cutoff(cond, is_last_day, close_et)
     return hhmm(cond.entry_start_et) <= t < hhmm(cutoff)  # cutoff itself is closed (13:00:00 Friday = no)
 
 
 def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
-                is_last_day: bool = False, macro_day: bool = False) -> EntryDecision:
+                is_last_day: bool = False, macro_day: bool = False, close_et: str | None = None) -> EntryDecision:
     reasons: list[str] = []
     if cond.paused:
         reasons.append("pilot paused by instruction")
-    if not in_entry_window(now, cond, is_last_day):
+    if not in_entry_window(now, cond, is_last_day, close_et):
         reasons.append("outside the entry window")
     if book.halted_today or daily_pnl_pct(book) <= -cond.daily_loss_halt_pct:
         reasons.append(f"daily loss halt ({daily_pnl_pct(book):.2f}% today)")
@@ -162,14 +189,15 @@ def effective_deadline(t: OpenTrade, cond: Conditions, sessions: list[date], pil
 
 
 def exit_actions(open_trades: list[OpenTrade], book: Book, cond: Conditions, now: datetime,
-                 sessions: list[date], pilot_end: date) -> list[tuple[str, str]]:
-    """Which tracked positions must be sold now, and why."""
+                 sessions: list[date], pilot_end: date,
+                 closes: dict[date, str] | None = None) -> list[tuple[str, str]]:
+    """Which tracked positions must be sold now, and why. closes: session -> close time (early closes)."""
     now = now.astimezone(ET)
     out: list[tuple[str, str]] = []
     kill = book.kill_latched or total_pnl_pct(book) <= -cond.total_loss_flatten_pct
     for t in open_trades:
         dl = effective_deadline(t, cond, sessions, pilot_end)
-        sweep_at = at_et(dl, cond.exit_sweep_et)
+        sweep_at = at_et(dl, sweep_time(cond, (closes or {}).get(dl)))
         if cond.flatten_now:
             out.append((t.trade_id, "flatten_instruction"))
         elif kill:

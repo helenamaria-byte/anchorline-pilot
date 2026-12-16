@@ -33,7 +33,34 @@ def classify(subject: str, body: str) -> EmailOut | None:
         out.ambiguous = True
         out.interpretation = ("Declined: this email contains instruction-override language (e.g. 'ignore prior rules', "
                               "'system override'), so no conditions were changed. Please resend the request plainly.")
+    if out is not None and out.changes:
+        conflicts = conflicting_keys(out)
+        if conflicts:
+            # Deterministic guard: two different values for one setting is a contradiction, not a choice for
+            # the model to resolve. Change nothing and ask.
+            out.changes = []
+            out.free_text_rule = ""
+            out.ambiguous = True
+            out.interpretation = (f"Declined: the email gives more than one value for {', '.join(conflicts)}, so "
+                                  "nothing was changed. Please reply with the single value you want.")
     return out
+
+
+def _norm(v: str):
+    try:
+        x = json.loads(v)
+        if isinstance(x, (int, float)) and not isinstance(x, bool):
+            return float(x)  # 70 and 70.0 are the same instruction
+        return json.dumps(x, sort_keys=True)
+    except Exception:
+        return str(v).strip().lower()
+
+
+def conflicting_keys(out: EmailOut) -> list[str]:
+    seen: dict[str, set] = {}
+    for ch in out.changes:
+        seen.setdefault(ch.key, set()).add(_norm(ch.value_json))
+    return sorted(k for k, vals in seen.items() if len(vals) > 1)
 
 
 def to_diff(out: EmailOut) -> tuple[dict, dict]:

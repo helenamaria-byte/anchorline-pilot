@@ -12,9 +12,9 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 
 | | Before | After |
 |---|---|---|
-| PASS | 49 | 73 |
+| PASS | 49 | 74 |
 | PARTIAL | 23 | 12 |
-| FAIL | 14 | 1 (#62, broker-vs-ledger reconciliation; #36 early close is counted under PARTIAL) |
+| FAIL | 14 | 0 (#36 early close is counted under PARTIAL) |
 | NOT TESTED | 0 | 0 |
 
 ### What was fixed (P0 first)
@@ -131,7 +131,7 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 | 59 | All cash | PASS | Cash % and the family donut come from the account |
 | 60 | Engine stops updating | PASS | Seen live: "Engine needs attention · 12.2h ago" (heartbeats in `views.heartbeats`) |
 | 61 | Prices stale but broker up | PARTIAL | A "market closed" chip exists, but individual prices carry no as-of time |
-| 62 | Broker and database equity differ | **FAIL (not fixed)** | No reconciliation check between Alpaca equity and the snapshot or trade ledger |
+| 62 | Broker and database equity differ | FAIL → PASS | `execution.check_ledger` runs after every reconcile. It compares Alpaca cash and share counts with the ledger (start + realised P&L − cost of open lots, ±$5). A difference seen twice in a row is logged, shown on the Risk page and in the attention list, and holds new entries; exits continue (`tests/test_reconciliation.py`, including today's live ORCL/NET book) |
 | 63 | No daily snapshots | PASS | `test_mail_web::test_curve_api_falls_back_to_snapshots`; honest empty chart |
 | 64 | S&P falls while in cash | PARTIAL | The family page says the money is in cash; the Performance page does not separate "outperformed by holding cash" from trading alpha |
 | 65 | Calibration vs results | FAIL → PASS | Relabelled (above) |
@@ -164,7 +164,7 @@ Legend: **PASS**, verified by a test or traceable code · **PARTIAL**, some prot
 | 11 | Bracket legs detached after a partial fill | Alpaca bracket semantics | Software backstop (added); confirm against the paper API | Paper account: place a large limit bracket on a thin stock, cancel after a partial fill, inspect `legs` |
 | 36 | An early-close day misses the 15:30 sweep | `risk.exit_actions` (`exit_sweep_et`) | Sweep 30 min before that day's close from `/v2/calendar` | Feed a calendar with a 13:00 close into `exit_actions` at 13:30 |
 | 52 | A contradictory email is applied as the model read it | `inbox.classify` | Decline when two values for one key appear | Fake model returning `ambiguous=False` for "raise min score to 70 … keep it at 65" |
-| 61, 62 | The dashboard implies live valuation, or misses a ledger mismatch | `views` | Show price as-of time; flag a broker-vs-ledger gap above $1 | Fake broker equity different from the snapshot equity |
+| 61 | The dashboard implies live valuation | `views` | Show price as-of time | Fake snapshot with an old timestamp |
 | 64 | Cash-driven outperformance reads as AI alpha | `t_performance.html` | State "invested x% of the time" beside the excess return | 0 trades, SPY −1% |
 | 73 | DB outage pauses time exits | `jobs.fast_tick` | Broker-only fallback: kill-switch check and deadline sells from a cached sell-by list | `db.use_engine` pointed at an unreachable URL in a test |
 | 79 | Limit price from a stale reference when the snapshot is empty | `execution.enter_pending` | Skip the entry when there is no live quote | Fake `snapshots` returning `{}` |

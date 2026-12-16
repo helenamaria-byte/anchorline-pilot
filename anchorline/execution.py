@@ -14,7 +14,7 @@ from . import db, learning
 from .alpaca import Alpaca, AlpacaError
 from .news import MAX_AGE_HOURS
 from .risk import (Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, daily_pnl_pct, exit_actions,
-                   in_entry_window, total_pnl_pct, untracked_symbols)
+                   in_entry_window, ledger_discrepancies, total_pnl_pct, untracked_symbols)
 from .settings import settings
 from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth_session, parse_iso, weekday_sessions
 
@@ -23,6 +23,7 @@ PROPOSAL_TTL_HOURS = 20     # a proposal not executed by then expires
 ACTIVE = ("submitting", "submitted", "open", "exiting")
 DUPLICATE_WINDOW_HOURS = 24  # one entry per company per 24h: five copies of one story are one event
 KILL_KEY = "kill_switch"
+RECON_KEY = "recon:last"
 
 
 def halt_key(d: date) -> str:
@@ -64,7 +65,8 @@ def build_book(alp: Alpaca) -> Book:
                 pending_buy_notional=pending, pending_symbols=pend_syms,
                 day_start_equity=float(acct.get("last_equity") or acct["equity"]),
                 pilot_start_equity=settings().pilot_start_equity, trades_today=trades_today,
-                halted_today=bool(db.kv_get(halt_key(now_et().date()))), kill_latched=bool(db.kv_get(KILL_KEY)))
+                halted_today=bool(db.kv_get(halt_key(now_et().date()))), kill_latched=bool(db.kv_get(KILL_KEY)),
+                ledger_mismatch=bool((db.kv_get(RECON_KEY) or {}).get("confirmed")))
 
 
 def pilot_active(d: date) -> bool:
@@ -132,7 +134,7 @@ def enter_pending(alp: Alpaca) -> dict:
             dec = check_entry(prop, book, cond, now, is_last_day=(now.date() == s.pilot_end))
             if not dec.approved:
                 waitable = ("outside the entry window", "max open positions", "cash floor", "daily loss halt",
-                            "paused", "already holding or buying")
+                            "paused", "already holding or buying", "reconciliation mismatch")
                 if all(any(w in r for w in waitable) for r in dec.reasons):
                     # temporary condition: keep the proposal alive (it expires after 20h)
                     db.update_trade(p["id"], status="proposed", reject_reason="waiting: " + "; ".join(dec.reasons))
@@ -267,7 +269,39 @@ def reconcile(alp: Alpaca) -> dict:
             db.log_event("info", "trust_update", f"{key}: {before:.2f} -> {after:.2f} after {t['ticker']} ({res}, "
                          f"abnormal {abnormal:+.2f}%)")
         stats["closed"] += 1
+    stats["ledger_issues"] = check_ledger(alp)
     return stats
+
+
+def check_ledger(alp: Alpaca) -> int:
+    """Broker vs our trade ledger, after every reconcile pass. A mismatch must show up on two consecutive
+    checks (so an order filling between two API calls is not an alarm); then it is logged as an error,
+    shown on the dashboard, and new entries wait until it clears. Exits are never blocked by it."""
+    s = settings()
+    acct = alp.account()
+    broker_qty = {p["symbol"]: float(p.get("qty") or 0) for p in alp.positions()}
+    trades = db.rows(select(db.trades).where(db.trades.c.status.in_(ACTIVE + ("closed",))))
+    lots: dict[str, tuple[float, float]] = {}
+    for t in trades:
+        if t["status"] == "open" and t["entry_fill_px"]:
+            q, px = lots.get(t["ticker"], (0.0, 0.0))
+            add = float(t["qty"] or 0)
+            nq = q + add
+            lots[t["ticker"]] = (nq, (q * px + add * float(t["entry_fill_px"])) / nq if nq else 0.0)
+    in_flight = {t["ticker"] for t in trades if t["status"] in ("submitting", "submitted", "exiting")}
+    realised = sum(float(t["pnl_usd"] or 0) for t in trades if t["status"] == "closed")
+    issues, ledger_cash = ledger_discrepancies(float(acct["cash"]), broker_qty, s.pilot_start_equity, realised,
+                                               lots, in_flight)
+    prev = db.kv_get(RECON_KEY) or {}
+    confirmed = bool(issues) and prev.get("issues") == issues
+    db.kv_set(RECON_KEY, {"at": iso(now_utc()), "issues": issues, "confirmed": confirmed,
+                          "broker_cash": float(acct["cash"]), "ledger_cash": round(ledger_cash, 2),
+                          "skipped": sorted(in_flight)})
+    if confirmed and db.claim(f"recon:{now_et().date()}:{'|'.join(issues)[:150]}"):
+        db.log_event("error", "reconciliation_mismatch", "; ".join(issues) + " - new entries wait until it clears")
+    if prev.get("confirmed") and not issues:
+        db.log_event("info", "reconciliation_ok", "broker and ledger agree again; entries may resume")
+    return len(issues)
 
 
 # ---------------- exits & guards ----------------

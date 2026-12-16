@@ -24,6 +24,7 @@ class Book:
     trades_today: int = 0
     halted_today: bool = False             # daily loss halt already triggered today (latched)
     kill_latched: bool = False             # pilot loss kill switch triggered at some point (latched)
+    ledger_mismatch: bool = False          # broker and our trade ledger disagree (confirmed twice)
 
 
 @dataclass
@@ -114,6 +115,8 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
         reasons.append(f"max new trades per day ({cond.max_new_trades_per_day}) reached")
     if book.equity <= 0 or p.price <= 0:
         reasons.append("invalid equity or price")
+    if book.ledger_mismatch:
+        reasons.append("broker and ledger disagree (reconciliation mismatch)")
     if reasons:
         return EntryDecision(False, reasons=reasons)
 
@@ -198,3 +201,32 @@ def breaches(book: Book, cond: Conditions) -> list[str]:
         elif book.equity > 0 and mv > book.equity * cond.max_position_pct / 100:
             out.append(f"{s} is {mv / book.equity * 100:.2f}% of the portfolio (cap {cond.max_position_pct}%)")
     return out
+
+
+# ---------------- ledger reconciliation ----------------
+
+LEDGER_TOLERANCE_USD = 5.0  # covers cent rounding of fills and P&L; any real fee or stray trade is far larger
+
+
+def ledger_discrepancies(broker_cash: float, broker_qty: dict[str, float], start_equity: float, realised_pnl: float,
+                         open_lots: dict[str, tuple[float, float]], in_flight: set[str],
+                         tol_usd: float = LEDGER_TOLERANCE_USD) -> tuple[list[str], float]:
+    """Compare what the broker holds with what our own trade records imply. Pure function.
+
+    open_lots: symbol -> (qty, average entry price) for trades we believe are open.
+    in_flight: symbols with an order still working (entry being filled or exit being sold); their share
+    counts can legitimately differ for a moment, so they are skipped, and so is the cash check.
+    Returns (issues, ledger_cash). Ledger cash = starting equity + realised P&L - cost of open lots.
+    """
+    issues = []
+    for sym in sorted(set(broker_qty) | set(open_lots)):
+        if sym in in_flight:
+            continue
+        b, ledger = float(broker_qty.get(sym, 0.0)), float(open_lots.get(sym, (0.0, 0.0))[0])
+        if abs(b - ledger) > 1e-6:
+            issues.append(f"{sym}: broker holds {b:g} shares, ledger says {ledger:g}")
+    ledger_cash = start_equity + realised_pnl - sum(q * px for q, px in open_lots.values())
+    if not in_flight and abs(broker_cash - ledger_cash) > tol_usd:
+        issues.append(f"cash: broker ${broker_cash:,.2f} vs ledger ${ledger_cash:,.2f} "
+                      f"(difference ${broker_cash - ledger_cash:+,.2f})")
+    return issues, ledger_cash

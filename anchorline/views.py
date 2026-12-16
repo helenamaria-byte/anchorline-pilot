@@ -335,6 +335,14 @@ def risk_view(g: dict, flags: dict) -> dict:
             f"(Fri {settings().pilot_end:%d %b}) the cutoff is {cond.last_day_entry_cutoff_et} ET, so nothing is bought that "
             f"cannot be held at least briefly before the {cond.exit_sweep_et} ET sell-all."),
     ]
+    recon = db.kv_get("recon:last") or {}
+    if recon:
+        rows.append(row("ledger", "Broker vs ledger", None,
+                        "matches" if not recon.get("issues") else f"{len(recon['issues'])} difference(s)",
+                        f"checked {_hm_et(recon.get('at'))} ET", not recon.get("confirmed"), bool(recon.get("issues")),
+                        "Alpaca's cash and share counts are compared with what our own trade records imply after "
+                        "every reconcile. A difference seen twice in a row is logged and new entries wait.",
+                        rule="; ".join(recon.get("issues") or [])[:160]))
     kill = "armed"
     if day_pct <= -cond.daily_loss_halt_pct or db.kv_get(f"daily_halt:{now_et().date().isoformat()}"):
         kill = "daily halt active"
@@ -346,7 +354,7 @@ def risk_view(g: dict, flags: dict) -> dict:
                f"move since prior close {cond.min_move_pct:g}% to +{cond.max_move_pct:g}% · ≤ {cond.max_open_positions} "
                f"open positions · ≤ {cond.max_new_trades_per_day} new trades/day · one entry per company per 24 h")
     return {"rows": rows, "largest": largest, "day_pct": day_pct, "total_pct": total_pct, "kill": kill,
-            "filters": filters,
+            "filters": filters, "recon": recon,
             "invested": invested, "exposure_pct": invested / eq * 100 if eq else 0, "margin": margin,
             "breaches": breaches}
 
@@ -402,6 +410,9 @@ def briefing(g: dict, fun: list[dict], clock: dict, risk: dict) -> dict:
     errs = [e for e in g["events"] if e["level"] == "error"]
     if errs:
         attention.append(f"{len(errs)} system error event(s) in the last 24 h (latest: {errs[0]['kind']}).")
+    if risk.get("recon", {}).get("confirmed"):
+        attention.append("Broker and ledger disagree: " + "; ".join(risk["recon"]["issues"])[:200] +
+                         ". New entries wait until it clears.")
     if g["cond"].paused:
         attention.append("Trading is paused by committee instruction.")
     status = "All risk controls operational." if not attention else "Needs attention."
@@ -488,7 +499,10 @@ def notifications(g: dict, hours: float = 48) -> list[dict]:
     titles = {"rule_breach": "Risk threshold breached", "conditions_changed": "Committee rule change",
               "report_failed": "Report delivery failed", "email_error": "Email processing failed",
               "exit_failed": "Exit order failed", "broker_unreachable": "Broker unreachable",
-              "llm_budget": "AI budget reached", "untracked_position": "Untracked position closed"}
+              "llm_budget": "AI budget reached", "untracked_position": "Untracked position closed",
+              "reconciliation_mismatch": "Broker and ledger disagree", "reconciliation_ok": "Broker and ledger agree again",
+              "kill_switch": "Total kill switch triggered", "daily_loss_halt": "Daily loss halt triggered",
+              "reply_failed": "Committee confirmation not sent", "entry_adopted": "Order adopted after timeout"}
     for e in rows:
         if e["kind"] in titles or e["kind"].startswith("step_"):
             out.append({"at": parse_iso(e["at"]), "cls": "rej" if e["level"] in ("error", "breach") else "pend",
@@ -638,3 +652,8 @@ def bars_for_trade(t: dict) -> dict:
     pts = [{"t": parse_iso(b["t"]).astimezone(ET).strftime("%d %b %H:%M"), "c": b["c"]} for b in bars]
     return {"points": pts, "entry": t.get("entry_fill_px"), "exit": t.get("exit_fill_px"), "stop": t.get("stop_px"),
             "target": t.get("target_px"), "note": "15-minute bars, US Eastern time (Alpaca market data)."}
+
+
+def _hm_et(s) -> str:
+    dt = parse_iso(s) if isinstance(s, str) else s
+    return dt.astimezone(ET).strftime("%d %b %H:%M") if dt else "—"

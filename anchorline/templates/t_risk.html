@@ -12,7 +12,7 @@
   <div class="rules">
   {% for r in risk.rows %}
     <div class="rule">
-      <div class="rt">{{ r.label }}<span class="chip {{ r.state }}">{{ {'ok':'within limit','warn':'near limit','bad':'breached'}[r.state] if r.measure is not none else 'enforced' }}</span></div>
+      <div class="rt">{{ r.label }}<span class="chip {{ r.state }}">{{ {'ok':'matches','warn':'checking','bad':'mismatch'}[r.state] if r.key == 'ledger' else ({'ok':'within limit','warn':'near limit','bad':'breached'}[r.state] if r.measure is not none else 'enforced') }}</span></div>
       <div class="rv"><span class="cur">{{ r.measure_txt }}</span><span class="lim">{{ r.limit_txt }}</span></div>
       {% if r.key == 'max_pos' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ [r.measure * 5, 100]|min }}%"></i><u style="left:{{ c.max_position_pct * 5 }}%"></u></div>
       {% elif r.key == 'cash' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ [r.measure, 100]|min }}%"></i><u style="left:{{ c.min_cash_pct }}%"></u></div>

@@ -6,6 +6,9 @@ on:
 concurrency:
   group: cron-loop
   cancel-in-progress: false
+permissions:
+  actions: write   # lets the loop queue its own successor (GitHub's */30 schedule is best-effort and was
+                   # observed firing once in ~42 h, which silently stopped news analysis)
 jobs:
   loop:
     runs-on: ubuntu-latest
@@ -31,3 +34,12 @@ jobs:
             sleep 60
           done
           wait
+      - name: queue the next loop
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # stop chaining once the pilot (and its final liquidation day) is over
+          if [ "$(date -u +%Y%m%d)" -le 20261219 ]; then
+            gh workflow run cron.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi

@@ -73,7 +73,7 @@
   <summary class="foldsum"><b style="color:var(--ink);font:600 15px var(--disp)">How ideas move from headline to order</b><span class="mute">the full news-to-trade funnel and the rules at each step</span></summary>
   <div class="grid g12" style="padding:0 20px 20px">
     <div class="c8">
-      <div class="lanes"><span><i style="background:rgba(111,178,242,.7)"></i>Data</span><span><i style="background:rgba(213,183,121,.8)"></i>AI thinks</span><span><i style="background:rgba(43,203,142,.75)"></i>Code controls</span><span class="mute">· click a stage to filter the list above</span></div>
+      <div class="lanes"><span><i style="background:rgba(var(--cyan-rgb),.7)"></i>Data</span><span><i style="background:rgba(var(--acc-rgb),.8)"></i>AI thinks</span><span><i style="background:rgba(43,203,142,.75)"></i>Code controls</span><span class="mute">· click a stage to filter the list above</span></div>
       {% set lane = {'collected':'', 'screened':'ai', 'relevant':'ai', 'analysed':'code', 'thesis':'ai', 'verified':'code', 'scored':'ai', 'approved':'code', 'executed':'code'} %}
       {% set top = funnel[0].n or 1 %}
       <div class="fun" id="fun">

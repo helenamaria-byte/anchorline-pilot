@@ -116,7 +116,7 @@ window.addEventListener('DOMContentLoaded',function(){
     var pts=d.points||[];if(!pts.length){document.getElementById('px').parentNode.style.display='none';document.getElementById('px-note').textContent='Price history unavailable: '+(d.note||'no bars returned')+'.';return;}
     function flat(v){return pts.map(function(){return v;});}
     var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#A9B6C4',borderWidth:1.6,pointRadius:0,tension:.15}];
-    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#D5B779',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:alc('gold'),borderWidth:1,borderDash:[4,3],pointRadius:0});
     if(d.stop)ds.push({label:'Stop',data:flat(d.stop),borderColor:'#EF6464',borderWidth:1,borderDash:[4,3],pointRadius:0});
     if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#23C98A',borderWidth:1,borderDash:[4,3],pointRadius:0});
     if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#42C6DC',borderWidth:1,borderDash:[2,2],pointRadius:0});

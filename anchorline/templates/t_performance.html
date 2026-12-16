@@ -66,7 +66,7 @@ window.addEventListener('DOMContentLoaded',function(){
   if(!alChartDefaults())return;
   var D={{ an.daily|tojson_safe }};
   if(document.getElementById('daily'))new Chart(document.getElementById('daily'),{type:'bar',data:{labels:D.map(function(d){return d.day;}),datasets:[
-    {label:'Anchorline',data:D.map(function(d){return d.ret;}),backgroundColor:'rgba(213,183,121,.75)'},{label:'SPY',data:D.map(function(d){return d.spy;}),backgroundColor:'rgba(66,198,220,.6)'}]},
+    {label:'Anchorline',data:D.map(function(d){return d.ret;}),backgroundColor:alc('gold')},{label:'SPY',data:D.map(function(d){return d.spy;}),backgroundColor:alc('bench')}]},
     options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.raw==null?null:' '+c.dataset.label+': '+(c.raw>=0?'+':'')+c.raw.toFixed(2)+'%';}}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:function(v){return v+'%';}}}}}});
   var T={{ g.closed_all|map(attribute='ticker')|list|tojson }},R={{ g.closed_all|map(attribute='abnormal_ret_pct')|list|tojson_safe }};
   if(document.getElementById('trades'))new Chart(document.getElementById('trades'),{type:'bar',data:{labels:T,datasets:[{label:'vs SPY',data:R,backgroundColor:R.map(function(v){return (v||0)>=0?'rgba(35,201,138,.75)':'rgba(239,100,100,.75)';})}]},

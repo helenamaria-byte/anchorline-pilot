@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="exec">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Owner summary · Anchorline Capital</title>
@@ -9,15 +9,15 @@
 {% include "_t_anim.html" %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-.exec-top{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 28px;border-bottom:1px solid var(--line2);background:linear-gradient(180deg,#0E161F,#0B1118)}
+.exec-top{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 28px;border-bottom:1px solid var(--line2);background:linear-gradient(180deg,var(--bg2),var(--bg))}
 .exec{max-width:1240px;margin:0 auto;padding:26px 28px 50px}
-.headline{display:grid;grid-template-columns:1.2fr 1fr;gap:0;border:1px solid var(--line);background:radial-gradient(120% 160% at 0% 0%,rgba(213,183,121,.10),transparent 60%),var(--panel);margin-bottom:16px}
+.headline{display:grid;grid-template-columns:1.2fr 1fr;gap:0;border:1px solid var(--line);background:radial-gradient(120% 160% at 0% 0%,rgba(var(--acc-rgb),.10),transparent 60%),var(--panel);margin-bottom:16px}
 .headline .l1{padding:28px 32px;border-right:1px solid var(--line)}
 .headline .val{font:600 52px/1.05 "Fraunces",Georgia,serif;letter-spacing:-.01em;margin:8px 0}
 .headline .r1{padding:24px 30px;display:grid;gap:16px;align-content:center}
 .verdict{font:500 20px/1.4 "Fraunces",Georgia,serif;color:var(--ink)}
 .cmpbar{display:grid;grid-template-columns:140px 1fr 80px;gap:12px;align-items:center;font-size:13px}
-.cmpbar .t{height:10px;background:#0D1620;position:relative}.cmpbar .t i{position:absolute;top:0;bottom:0}
+.cmpbar .t{height:10px;background:var(--bg2);position:relative}.cmpbar .t i{position:absolute;top:0;bottom:0}
 .cmpbar .t .z{position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line)}
 .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line2);border:1px solid var(--line2);margin-bottom:16px}
 .tile{background:var(--bg2);padding:16px 18px}

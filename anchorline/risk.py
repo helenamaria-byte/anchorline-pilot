@@ -22,6 +22,8 @@ class Book:
     day_start_equity: float = 0.0
     pilot_start_equity: float = 100_000.0
     trades_today: int = 0
+    halted_today: bool = False             # daily loss halt already triggered today (latched)
+    kill_latched: bool = False             # pilot loss kill switch triggered at some point (latched)
 
 
 @dataclass
@@ -61,19 +63,19 @@ def trust_multiplier(trust: float) -> float:
 def daily_pnl_pct(book: Book) -> float:
     if book.day_start_equity <= 0:
         return 0.0
-    return (book.equity / book.day_start_equity - 1) * 100
+    return round((book.equity / book.day_start_equity - 1) * 100, 6)  # round: exactly -3.00% must trigger
 
 
 def total_pnl_pct(book: Book) -> float:
     if book.pilot_start_equity <= 0:
         return 0.0
-    return (book.equity / book.pilot_start_equity - 1) * 100
+    return round((book.equity / book.pilot_start_equity - 1) * 100, 6)
 
 
 def in_entry_window(now: datetime, cond: Conditions, is_last_day: bool) -> bool:
     t = now.astimezone(ET).time()
     cutoff = cond.last_day_entry_cutoff_et if is_last_day else cond.entry_cutoff_et
-    return hhmm(cond.entry_start_et) <= t <= hhmm(cutoff)
+    return hhmm(cond.entry_start_et) <= t < hhmm(cutoff)  # cutoff itself is closed (13:00:00 Friday = no)
 
 
 def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
@@ -83,9 +85,9 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
         reasons.append("pilot paused by instruction")
     if not in_entry_window(now, cond, is_last_day):
         reasons.append("outside the entry window")
-    if daily_pnl_pct(book) <= -cond.daily_loss_halt_pct:
+    if book.halted_today or daily_pnl_pct(book) <= -cond.daily_loss_halt_pct:
         reasons.append(f"daily loss halt ({daily_pnl_pct(book):.2f}% today)")
-    if total_pnl_pct(book) <= -cond.total_loss_flatten_pct:
+    if book.kill_latched or total_pnl_pct(book) <= -cond.total_loss_flatten_pct:
         reasons.append(f"pilot loss kill switch ({total_pnl_pct(book):.2f}% since start)")
     if p.ticker.upper() in {t.upper() for t in cond.blocked_tickers}:
         reasons.append(f"{p.ticker} is blocked by instruction")
@@ -146,6 +148,9 @@ class OpenTrade:
     entry_date: date
     deadline: date
     market_value: float | None = None
+    qty: int = 0
+    stop_px: float | None = None
+    target_px: float | None = None
 
 
 def effective_deadline(t: OpenTrade, cond: Conditions, sessions: list[date], pilot_end: date) -> date:
@@ -158,7 +163,7 @@ def exit_actions(open_trades: list[OpenTrade], book: Book, cond: Conditions, now
     """Which tracked positions must be sold now, and why."""
     now = now.astimezone(ET)
     out: list[tuple[str, str]] = []
-    kill = total_pnl_pct(book) <= -cond.total_loss_flatten_pct
+    kill = book.kill_latched or total_pnl_pct(book) <= -cond.total_loss_flatten_pct
     for t in open_trades:
         dl = effective_deadline(t, cond, sessions, pilot_end)
         sweep_at = at_et(dl, cond.exit_sweep_et)
@@ -169,8 +174,12 @@ def exit_actions(open_trades: list[OpenTrade], book: Book, cond: Conditions, now
         elif now >= sweep_at or now.date() > dl:
             out.append((t.trade_id, "pilot_end" if dl == pilot_end and t.deadline > pilot_end else "time_limit"))
         elif t.market_value is not None and book.equity > 0 and \
-                t.market_value > book.equity * (cond.max_position_pct - 0.2) / 100:
+                round(t.market_value / book.equity * 100, 6) >= round(cond.max_position_pct - 0.2, 6):
             out.append((t.trade_id, "cap_guard"))
+        elif t.market_value is not None and t.qty > 0 and t.stop_px and t.market_value / t.qty <= t.stop_px:
+            out.append((t.trade_id, "stop_loss"))      # software backstop if the broker's stop leg is missing
+        elif t.market_value is not None and t.qty > 0 and t.target_px and t.market_value / t.qty >= t.target_px:
+            out.append((t.trade_id, "take_profit"))    # (e.g. partial fill left the bracket legs unattached)
     return out
 
 

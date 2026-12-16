@@ -60,9 +60,17 @@ def facts_for_question() -> dict:
     }
 
 
-def _reply(e: dict, subject: str, text: str) -> None:
-    mailer.send([e["from_addr"]], subject if subject.lower().startswith("re:") else f"Re: {subject}", text,
-                in_reply_to=e["id"], references=e.get("references"))
+def _reply(e: dict, subject: str, text: str) -> bool:
+    """Send the confirmation. A send failure is recorded, never raised: raising would make the retry
+    re-apply the same instruction (a second version or a duplicated free-text rule)."""
+    try:
+        mailer.send([e["from_addr"]], subject if subject.lower().startswith("re:") else f"Re: {subject}", text,
+                    in_reply_to=e["id"], references=e.get("references"))
+        return True
+    except Exception as ex:
+        db.log_event("error", "reply_failed", f"confirmation to {e['from_addr']} for '{e['subject'][:80]}' "
+                     f"not sent ({ex}); the instruction itself was handled once")
+        return False
 
 
 def handle(e: dict) -> dict:
@@ -103,8 +111,7 @@ def handle(e: dict) -> dict:
             lines.append("This also applies to positions already open; affected ones are sold at the next exit check.")
         lines += ["", "If I have misread you, reply to this email and I will apply the correction.",
                   "", "— Anchorline news-driven pilot (paper account, automated)"]
-        _reply(e, e["subject"], "\n".join(lines))
-        reply = True
+        reply = _reply(e, e["subject"], "\n".join(lines))
         db.log_event("info", "conditions_changed", f"v{new_version}: {out.interpretation} | applied={applied} "
                      f"declined={declined}")
     elif intent == "QUESTION":
@@ -115,9 +122,8 @@ def handle(e: dict) -> dict:
                                ref=e["subject"][:100], prompt_version=PROMPT_VERSION)
         text = ans.answer if ans else "I could not prepare an answer just now; the full record is on the dashboard."
         dash = settings().public_url
-        _reply(e, e["subject"], text + (f"\n\nFull detail: {dash}/karthik" if dash else "") +
-               "\n\n— Anchorline news-driven pilot (paper account, automated)")
-        reply = True
+        reply = _reply(e, e["subject"], text + (f"\n\nFull detail: {dash}/karthik" if dash else "") +
+                       "\n\n— Anchorline news-driven pilot (paper account, automated)")
         action.update(question=out.question)
     else:
         _version, _ = cmod.current()
@@ -127,9 +133,8 @@ def handle(e: dict) -> dict:
         sent_today = int(db.kv_get(key, 0) or 0)
         if sent_today < 5:
             db.kv_set(key, sent_today + 1)
-            _reply(e, e["subject"], "Received. This does not change the pilot's conditions, so nothing was changed "
+            reply = _reply(e, e["subject"], "Received. This does not change the pilot's conditions, so nothing was changed "
                    f"(conditions version {_version} remains in force).\n\n— Anchorline news-driven pilot (paper account, automated)")
-            reply = True
     return {"authenticated": True, "auth_detail": detail, "intent": intent, "action": action, "reply": reply}
 
 
@@ -138,6 +143,17 @@ def process_inbox() -> dict:
     s = settings()
     if not s.mail_address or not s.mail_password:
         return stats
+    # one inbox pass at a time, so two rule emails seconds apart become two sequential versions
+    # (each built on the other), never two versions built on the same base
+    if not db.lease("job:inbox", 150):
+        return stats
+    try:
+        return _process(s, stats)
+    finally:
+        db.release("job:inbox")
+
+
+def _process(s, stats: dict) -> dict:
     last_uid = int(db.kv_get("imap_last_uid", 0) or 0)
     msgs, max_uid = mailer.fetch_new(last_uid)
     own = s.mail_address.lower()

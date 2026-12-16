@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 
 from . import db
 from .settings import settings
-from .timeutil import ET, IST, fmt_et, iso, now_utc, parse_iso, weekday_sessions
+from .timeutil import ET, IST, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
 _CACHE: dict[str, tuple[float, object]] = {}
 
@@ -114,8 +114,8 @@ def countdown(cond) -> dict:
 FUNNEL = [
     ("collected", "News collected", "Every article and SEC 8-K filing pulled in"),
     ("screened", "News screened", "Fast AI triage has looked at it"),
-    ("relevant", "Relevant events", "Company-specific, tradeable, fresh"),
-    ("analysed", "Opportunities analysed", "Live price and liquidity pre-check run"),
+    ("relevant", "Relevant events", "Company-specific and fresh (listing not yet checked)"),
+    ("analysed", "Opportunities analysed", "US-listing, price and liquidity pre-check run"),
     ("thesis", "Theses generated", "Strong model wrote a buy thesis"),
     ("verified", "Source & quote verified", "Quote found verbatim in the article"),
     ("scored", "Scored 65+", "Passed the committee's score bar"),
@@ -317,7 +317,7 @@ def risk_view(g: dict, flags: dict) -> dict:
         row("target", "Take-profit", None, f"+{cond.take_profit_pct:g}%", "bracket order at broker", True, False,
             "Placed with every entry as the take-profit leg of the bracket."),
         row("hold", "Maximum holding period", None, f"{cond.max_hold_sessions} sessions", "sell by 15:30 ET", True, False,
-            f"Each trade gets a sell-by date {cond.max_hold_sessions} trading sessions after entry; the fast job sells at {cond.exit_sweep_et} ET that day."),
+            f"Held for at most {cond.max_hold_sessions} trading sessions, counting the entry day as session 1 (weekends and holidays don't count); sold at {cond.exit_sweep_et} ET on the last one."),
         row("daily", "Daily kill switch", day_pct, f"{day_pct:+.2f}%", f"halt at −{cond.daily_loss_halt_pct:g}%",
             day_pct > -cond.daily_loss_halt_pct, day_pct < -cond.daily_loss_halt_pct * 0.6,
             "Equity ÷ yesterday's closing equity − 1. At the limit, new entries stop for the day."),
@@ -336,13 +336,17 @@ def risk_view(g: dict, flags: dict) -> dict:
             f"cannot be held at least briefly before the {cond.exit_sweep_et} ET sell-all."),
     ]
     kill = "armed"
-    if day_pct <= -cond.daily_loss_halt_pct:
+    if day_pct <= -cond.daily_loss_halt_pct or db.kv_get(f"daily_halt:{now_et().date().isoformat()}"):
         kill = "daily halt active"
-    if total_pct <= -cond.total_loss_flatten_pct:
+    if total_pct <= -cond.total_loss_flatten_pct or db.kv_get("kill_switch"):
         kill = "flatten triggered"
     if cond.paused:
         kill = "paused by committee"
+    filters = (f"price ≥ ${cond.min_price:g} · avg volume ≥ ${cond.min_avg_dollar_volume/1e6:g}M/day · "
+               f"move since prior close {cond.min_move_pct:g}% to +{cond.max_move_pct:g}% · ≤ {cond.max_open_positions} "
+               f"open positions · ≤ {cond.max_new_trades_per_day} new trades/day · one entry per company per 24 h")
     return {"rows": rows, "largest": largest, "day_pct": day_pct, "total_pct": total_pct, "kill": kill,
+            "filters": filters,
             "invested": invested, "exposure_pct": invested / eq * 100 if eq else 0, "margin": margin,
             "breaches": breaches}
 

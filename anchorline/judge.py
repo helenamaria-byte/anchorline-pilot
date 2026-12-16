@@ -18,7 +18,8 @@ from . import db, learning, llm
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
 from .news import MAX_AGE_HOURS, check_url
-from .prompts import (PROMPT_VERSION, THESIS_SYSTEM, TRIAGE_SYSTEM, ThesisOut, TriageOut, total_score)
+from .prompts import (PROMPT_VERSION, SCORE_CAPS, THESIS_SYSTEM, TRIAGE_SYSTEM, ThesisOut, TriageOut,
+                      total_score)
 from .textutil import html_to_text, quote_in_text, truncate
 from .timeutil import fmt_et, iso, now_et, now_utc, parse_iso
 
@@ -99,8 +100,11 @@ def market_context(alp: Alpaca, ticker: str) -> dict:
     asset = alp.asset(ticker)
     if not asset:
         return {"error": "unknown asset"}
-    if not asset.get("tradable") or asset.get("exchange", "").upper() not in OK_EXCHANGES:
-        return {"error": f"not tradable on a major US exchange ({asset.get('exchange')})"}
+    exch = (asset.get("exchange") or "").upper()
+    if exch not in OK_EXCHANGES:
+        return {"error": f"not listed on a major US exchange (listed on {exch or 'unknown'}, e.g. OTC or foreign)"}
+    if not asset.get("tradable"):
+        return {"error": f"listed on {exch} but not tradable at the broker right now"}
     snap = alp.snapshots([ticker]).get(ticker) or {}
     bars = alp.daily_bars(ticker)
     today = now_et().date().isoformat()
@@ -209,6 +213,10 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
                   avg_dollar_volume=ctx["avg_dollar_volume"], llm_cost_usd=cost, event_type=out.event_type)
     # 3. verification by code: the model cannot invent tickers or quotes
     problems = []
+    raw = out.scores.model_dump()
+    bad = [k for k, (lo, hi) in SCORE_CAPS.items() if not lo <= int(raw[k]) <= hi]
+    if bad:  # out-of-range sub-scores mean malformed output: reject rather than silently clamp
+        problems.append(f"model returned out-of-range scores ({', '.join(bad)})")
     if out.ticker.upper() != ticker:
         problems.append(f"model named {out.ticker} instead of {ticker}")
     if not quote_in_text(out.quote, r["headline"] + " " + text):

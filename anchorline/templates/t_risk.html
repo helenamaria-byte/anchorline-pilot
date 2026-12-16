@@ -22,6 +22,7 @@
     </div>
   {% endfor %}
   </div>
+  <p class="note" style="margin:12px 2px 0">Strategy filters (pilot design choices, not committee rules): {{ risk.filters }}.</p>
 </div>
 
 {% set risk_rej = g.trades|selectattr('stage','equalto','risk')|list %}

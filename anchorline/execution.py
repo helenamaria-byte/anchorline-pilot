@@ -12,13 +12,27 @@ from sqlalchemy import select
 from . import conditions as cmod
 from . import db, learning
 from .alpaca import Alpaca, AlpacaError
-from .risk import Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, exit_actions, untracked_symbols
+from .news import MAX_AGE_HOURS
+from .risk import (Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, daily_pnl_pct, exit_actions,
+                   in_entry_window, total_pnl_pct, untracked_symbols)
 from .settings import settings
 from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth_session, parse_iso, weekday_sessions
 
 ENTRY_TTL_MIN = 20          # cancel an unfilled entry after this long (no chasing)
 PROPOSAL_TTL_HOURS = 20     # a proposal not executed by then expires
 ACTIVE = ("submitting", "submitted", "open", "exiting")
+DUPLICATE_WINDOW_HOURS = 24  # one entry per company per 24h: five copies of one story are one event
+KILL_KEY = "kill_switch"
+
+
+def halt_key(d: date) -> str:
+    return f"daily_halt:{d.isoformat()}"
+
+
+def assert_paper_account(acct: dict) -> None:
+    """Second fence after the paper-URL check: Alpaca paper account numbers start with 'PA'."""
+    if not str(acct.get("account_number") or "").upper().startswith("PA"):
+        raise RuntimeError("Refusing to trade: the broker account is not a paper account")
 
 
 def sessions_around(alp: Alpaca, d: date) -> list[date]:
@@ -35,6 +49,7 @@ def sessions_around(alp: Alpaca, d: date) -> list[date]:
 
 def build_book(alp: Alpaca) -> Book:
     acct = alp.account()
+    assert_paper_account(acct)
     positions = {p["symbol"]: float(p["market_value"]) for p in alp.positions()}
     pending, pend_syms = 0.0, set()
     for o in alp.orders(status="open"):
@@ -48,7 +63,8 @@ def build_book(alp: Alpaca) -> Book:
     return Book(equity=float(acct["equity"]), cash=float(acct["cash"]), positions=positions,
                 pending_buy_notional=pending, pending_symbols=pend_syms,
                 day_start_equity=float(acct.get("last_equity") or acct["equity"]),
-                pilot_start_equity=settings().pilot_start_equity, trades_today=trades_today)
+                pilot_start_equity=settings().pilot_start_equity, trades_today=trades_today,
+                halted_today=bool(db.kv_get(halt_key(now_et().date()))), kill_latched=bool(db.kv_get(KILL_KEY)))
 
 
 def pilot_active(d: date) -> bool:
@@ -78,7 +94,30 @@ def enter_pending(alp: Alpaca) -> dict:
         if db.run(db.trades.update().where(db.trades.c.id == p["id"]).where(db.trades.c.status == "proposed")
                   .values(status="submitting", updated_at=iso(now_utc()))) != 1:
             continue
+        sent = False
         try:
+            # 0. an earlier attempt may have reached the broker even though we never heard back (timeout):
+            #    adopt that order instead of risk-checking again (our own order would block the check)
+            existing = alp.order_by_client_id(p["id"])
+            if existing:
+                _adopt(p, existing, version)
+                stats["submitted"] += 1
+                continue
+            pub = parse_iso(p["published_at"]) if p["published_at"] else None
+            if pub is None or now_utc() - pub > timedelta(hours=MAX_AGE_HOURS):
+                db.update_trade(p["id"], status="expired", stage="risk",
+                                reject_reason=f"news older than {MAX_AGE_HOURS}h when it could be executed")
+                stats["expired"] += 1
+                continue
+            since = iso(now_utc() - timedelta(hours=DUPLICATE_WINDOW_HOURS))
+            dup = db.one(select(db.trades.c.id).where(db.trades.c.ticker == p["ticker"]).where(db.trades.c.id != p["id"])
+                         .where(db.trades.c.status.in_(ACTIVE + ("closed",))).where(db.trades.c.submitted_at >= since))
+            if dup:
+                db.update_trade(p["id"], status="rejected", stage="risk", conditions_version=version,
+                                reject_reason=f"{p['ticker']} already traded in the last {DUPLICATE_WINDOW_HOURS}h "
+                                              f"({dup['id']}): same event or duplicate story")
+                stats["rejected"] += 1
+                continue
             book = build_book(alp)
             snap = alp.snapshots([p["ticker"]]).get(p["ticker"]) or {}
             last = (snap.get("latestTrade") or {}).get("p") or p["ref_price"]
@@ -103,8 +142,13 @@ def enter_pending(alp: Alpaca) -> dict:
                 stats["rejected"] += 1
                 continue
             stop_px, target_px = bracket_prices(limit_px, cond)
-            existing = alp.order_by_client_id(p["id"])  # idempotency: never double-submit
-            order = existing or alp.submit_bracket_buy(p["ticker"], dec.qty, limit_px, stop_px, target_px, p["id"])
+            # the checks above took broker round-trips: re-check the clock so a 12:59:59 decision
+            # cannot reach Alpaca after the 13:00 cutoff
+            if not in_entry_window(now_et(), cond, is_last_day=(now.date() == s.pilot_end)):
+                db.update_trade(p["id"], status="proposed", reject_reason="waiting: outside the entry window")
+                continue
+            sent = True  # from here on the broker may have the order even if the call fails
+            order = alp.submit_bracket_buy(p["ticker"], dec.qty, limit_px, stop_px, target_px, p["id"])
             db.update_trade(p["id"], status="submitted", entry_order_id=order["id"], qty=dec.qty, size_pct=dec.size_pct,
                             limit_px=limit_px, stop_px=stop_px, target_px=target_px, submitted_at=iso(now_utc()),
                             conditions_version=version)
@@ -114,12 +158,27 @@ def enter_pending(alp: Alpaca) -> dict:
                 db.update_trade(p["id"], status="rejected", stage="broker", reject_reason=f"broker refused: {e.body[:200]}")
                 stats["rejected"] += 1
             else:
-                db.update_trade(p["id"], status="proposed")  # transient: try again next tick
-                db.log_event("warn", "entry_retry", f"{p['id']}: {e}")
+                _unclaim(p["id"], sent, e)
         except Exception as e:
-            db.update_trade(p["id"], status="proposed")
-            db.log_event("warn", "entry_retry", f"{p['id']}: {e}")
+            _unclaim(p["id"], sent, e)
     return stats
+
+
+def _unclaim(trade_id: str, sent: bool, e: Exception) -> None:
+    """Transient failure. If the order may have reached the broker, stay 'submitting' (tracked, so the position
+    is never mistaken for a stray one); reconcile adopts the order or, after 3 minutes without one, re-queues it."""
+    db.update_trade(trade_id, status="submitting" if sent else "proposed")
+    db.log_event("warn", "entry_retry", f"{trade_id}: {'outcome unknown, will reconcile' if sent else 'retry'}: {e}")
+
+
+def _adopt(p: dict, o: dict, version: int) -> None:
+    legs = {leg.get("type"): leg for leg in (o.get("legs") or [])}
+    db.update_trade(p["id"], status="submitted", entry_order_id=o["id"], qty=int(float(o.get("qty") or 0)),
+                    limit_px=float(o.get("limit_price") or 0) or None,
+                    stop_px=float((legs.get("stop") or {}).get("stop_price") or 0) or None,
+                    target_px=float((legs.get("limit") or {}).get("limit_price") or 0) or None,
+                    submitted_at=p.get("submitted_at") or iso(now_utc()), conditions_version=version)
+    db.log_event("warn", "entry_adopted", f"{p['id']}: broker already had order {o['id']}; adopted, not resubmitted")
 
 
 # ---------------- reconciliation ----------------
@@ -167,6 +226,9 @@ def reconcile(alp: Alpaca) -> dict:
             if t["status"] == "submitting" and age > 180:
                 db.update_trade(t["id"], status="proposed")  # submission never reached the broker
             continue
+        if t["status"] == "submitting":  # the broker has it although we never recorded the submit
+            _adopt(t, o, t["conditions_version"] or 0)
+            t = {**t, "submitted_at": t["submitted_at"] or iso(now_utc())}
         filled = float(o.get("filled_qty") or 0)
         if o["status"] == "filled" or (filled > 0 and o["status"] in ("canceled", "expired")):
             entry_at = parse_iso(o["filled_at"]) or now_utc()
@@ -216,7 +278,11 @@ def _cancel_symbol_orders(alp: Alpaca, symbol: str) -> None:
 
 
 def _sell(alp: Alpaca, symbol: str) -> bool:
-    _cancel_symbol_orders(alp, symbol)
+    """Never raises: a broker outage on one symbol must not stop the other exits. False = retry next tick."""
+    try:
+        _cancel_symbol_orders(alp, symbol)
+    except Exception:
+        pass  # close_position below still works; a still-open leg only makes it fail and retry
     for i in range(3):
         try:
             alp.close_position(symbol)
@@ -225,6 +291,8 @@ def _sell(alp: Alpaca, symbol: str) -> bool:
             if e.status == 404:
                 return True  # already flat
             time.sleep(1 + i)  # legs may still be cancelling
+        except Exception:
+            time.sleep(1 + i)
     return False
 
 
@@ -242,11 +310,22 @@ def exits_and_guards(alp: Alpaca) -> dict:
     if book.cash < 0 and not cond.paused:
         new, _, _ = cmod.apply_diff(cond, {"paused": True}, s.authorized_domain)
         cmod.save(new, None, "Automatic halt: cash went negative", {})
+    # latch the loss switches so a bounce, a better-than-marked fill or a restart cannot re-open entries
+    if not book.halted_today and daily_pnl_pct(book) <= -cond.daily_loss_halt_pct:
+        db.kv_set(halt_key(now.date()), {"at": iso(now_utc()), "daily_pct": daily_pnl_pct(book)})
+        db.log_event("breach", "daily_loss_halt", f"daily loss {daily_pnl_pct(book):.2f}%: no new entries today")
+        book.halted_today = True
+    if not book.kill_latched and total_pnl_pct(book) <= -cond.total_loss_flatten_pct:
+        db.kv_set(KILL_KEY, {"at": iso(now_utc()), "total_pct": total_pnl_pct(book)})
+        db.log_event("breach", "kill_switch", f"pilot loss {total_pnl_pct(book):.2f}%: selling everything, "
+                     "no new entries for the rest of the pilot")
+        book.kill_latched = True
     # 2. exits
     open_trades = db.rows(select(db.trades).where(db.trades.c.status.in_(("open", "exiting"))))
     sess = sessions_around(alp, now.date())
     ots = [OpenTrade(t["id"], t["ticker"], parse_iso(t["entry_filled_at"]).astimezone(ET).date(),
-                     date.fromisoformat(t["exit_deadline"]), book.positions.get(t["ticker"]))
+                     date.fromisoformat(t["exit_deadline"]), book.positions.get(t["ticker"]),
+                     qty=int(t["qty"] or 0), stop_px=t["stop_px"], target_px=t["target_px"])
            for t in open_trades if t["ticker"] in book.positions]
     actions = dict(exit_actions(ots, book, cond, now, sess, s.pilot_end))
     for t in open_trades:
@@ -261,7 +340,7 @@ def exits_and_guards(alp: Alpaca) -> dict:
             stats["exits"] += 1
         else:
             stats["failed"] += 1
-            db.log_event("error", "exit_failed", f"could not close {t['ticker']} ({reason}); will retry")
+            db.log_event("error", "exit_failed", f"could not close {t['ticker']} ({reason}); still held, will retry")
     # 3. positions the system does not recognise are closed (safety)
     tracked = {t["ticker"] for t in db.rows(select(db.trades.c.ticker).where(db.trades.c.status.in_(ACTIVE)))}
     for sym in untracked_symbols(book.positions, tracked):

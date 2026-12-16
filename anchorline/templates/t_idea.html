@@ -38,8 +38,9 @@
 
       <h4>1 · What happened?</h4>
       <p>{{ t.headline }}</p>
-      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5D6670">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a></div>
-      {% else %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a></p>{% endif %}
+      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5D6670">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · {% if t.source_url %}<a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% else %}<span style="color:#A33">no source link recorded</span>{% endif %}</div>
+      {% elif t.source_url %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a></p>
+      {% else %}<p style="font:13px var(--sans);color:#A33">No source link recorded, so this idea could not be verified.</p>{% endif %}
 
       {% if t.thesis or sc %}
       <h4>2 · Why does this matter?</h4>

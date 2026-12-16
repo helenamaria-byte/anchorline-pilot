@@ -200,6 +200,14 @@ def enrich_edgar(limit: int = 6) -> int:
     return done
 
 
+def same_site(a: str, b: str) -> bool:
+    """Same registrable site (www.benzinga.com == benzinga.com); good enough for news/SEC hosts."""
+    def site(u: str) -> str:
+        host = (httpx.URL(u).host or "").lower()
+        return ".".join(host.split(".")[-2:])
+    return site(a) == site(b)
+
+
 def check_url(url: str) -> tuple[bool, str]:
     """Is the link public and alive? Anti-bot 403/429 counts as alive (a browser can open it)."""
     try:
@@ -208,6 +216,10 @@ def check_url(url: str) -> tuple[bool, str]:
             headers = {"User-Agent": settings().sec_user_agent}
         with httpx.Client(timeout=12, follow_redirects=True, headers=headers) as c:
             r = c.get(url)
+        if r.history and not same_site(url, str(r.url)):
+            return False, f"redirects to another site ({httpx.URL(str(r.url)).host})"
+        if r.history and httpx.URL(str(r.url)).path in ("", "/") and httpx.URL(url).path not in ("", "/"):
+            return False, "redirects to the site's home page (article removed)"
         if r.status_code < 400 or r.status_code in (403, 429):
             return True, str(r.status_code)
         return False, f"HTTP {r.status_code}"

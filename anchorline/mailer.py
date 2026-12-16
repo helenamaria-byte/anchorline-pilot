@@ -64,9 +64,12 @@ def authenticate(from_addr: str, auth_results: list[str], authorized: list[str])
         re.search(rf"dkim=pass[^;]*header\.(?:i=@|d=){re.escape(domain)}", h),
         re.search(rf"spf=pass[^;]*smtp\.mailfrom=[^;\s]*@?{re.escape(domain)}", h),
     ]
-    if any(checks):
-        return True, "authenticated (" + ", ".join(n for n, c in zip(("dmarc", "dkim", "spf"), checks) if c) + ")"
-    return False, "From matches but the domain's DKIM/SPF/DMARC did not pass (possible spoof)"
+    # All three must pass for the sender's own domain: a committee instruction is only trusted when the
+    # message is signed (DKIM), sent from an authorised server (SPF) and aligned with the From (DMARC).
+    if all(checks):
+        return True, "authenticated (dmarc, dkim, spf)"
+    failed = ", ".join(n for n, c in zip(("dmarc", "dkim", "spf"), checks) if not c)
+    return False, f"From matches but {failed} did not pass for {domain} (possible spoof)"
 
 
 def fetch_new(last_uid: int) -> tuple[list[dict], int]:

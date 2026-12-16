@@ -16,6 +16,8 @@ from . import db
 from .settings import settings
 from .timeutil import at_et, iso, now_et, now_utc
 
+TRADING_LEASE_S = 150  # > the 60 s serverless limit, < the 2-minute tick spacing
+
 
 def _step(results: dict, name: str, fn, *args):
     try:
@@ -49,14 +51,23 @@ def fast_tick() -> dict:
         _record("fast", started, res)
         return res
     now = now_et()
-    if clock.get("is_open"):
-        _step(res, "reconcile", execution.reconcile, alp)
-        _step(res, "exits", execution.exits_and_guards, alp)
-        _step(res, "entries", execution.enter_pending, alp)
-    elif now.time() >= dtime(16, 5) and now.weekday() < 5:
-        _step(res, "reconcile", execution.reconcile, alp)
-        if db.claim(f"snapshot:{now.date()}"):
-            _step(res, "snapshot", execution.snapshot_eod, alp)
+    # one trading pass at a time: two overlapping ticks would each see the other's orders too late
+    # (cash floor / per-stock cap). Self-expiring, so a crashed tick cannot block trading for long.
+    if not db.lease("job:fast_trading", TRADING_LEASE_S):
+        res["trading"] = "skipped: another fast tick is trading"
+        _record("fast", started, res)
+        return res
+    try:
+        if clock.get("is_open"):
+            _step(res, "reconcile", execution.reconcile, alp)
+            _step(res, "exits", execution.exits_and_guards, alp)
+            _step(res, "entries", execution.enter_pending, alp)
+        elif now.time() >= dtime(16, 5) and now.weekday() < 5:
+            _step(res, "reconcile", execution.reconcile, alp)
+            if db.claim(f"snapshot:{now.date()}"):
+                _step(res, "snapshot", execution.snapshot_eod, alp)
+    finally:
+        db.release("job:fast_trading")
     # evening report (before the 20:00 IST open), exactly once per day
     _, cond = cmod.current()
     kind = report.report_kind_for(now.date())

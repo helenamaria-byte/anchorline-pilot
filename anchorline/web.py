@@ -70,6 +70,14 @@ def _redact(v):
 templates.env.finalize = _redact
 templates.env.filters["redact"] = _redact
 
+def _mask_sender(addr: str | None) -> str:
+    """Unauthenticated senders are shown as a domain only (no personal address on a public page)."""
+    dom = (addr or "").split("@")[-1] if "@" in (addr or "") else ""
+    return f"•••@{dom}" if dom else "unknown sender"
+
+
+templates.env.filters["mask_sender"] = _mask_sender
+
 # Display-only conversion for the family page; override with the USD_INR setting.
 REF_USD_INR, REF_USD_INR_DATE = 92.27, "mid-market, 14 Dec 2026"
 templates.env.filters["hm"] = lambda x: _dt(x).astimezone(ET).strftime("%H:%M") if _dt(x) else "—"

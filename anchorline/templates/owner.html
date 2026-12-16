@@ -52,7 +52,7 @@
   </div>
 
   <div class="tiles">
-    <div class="tile"><div class="l">Trades completed</div><div class="v">{{ p.completed }}<span class="mute" style="font-size:15px"> / {{ p.target }}</span></div><div class="meter" style="margin:6px 0 4px"><i style="width:{{ [p.completed / p.target * 100, 100]|min }}%;background:var(--gold)"></i></div><div class="s">{{ p.open }} open now · {{ countdown.left_after_today }} sessions left</div></div>
+    <div class="tile"><div class="l">Trades completed <span class="mute">· pilot target, not a quota</span></div><div class="v">{{ p.completed }}<span class="mute" style="font-size:15px"> / {{ p.target }}</span></div><div class="meter" style="margin:6px 0 4px"><i style="width:{{ [p.completed / p.target * 100, 100]|min }}%;background:var(--gold)"></i></div><div class="s">{{ p.open }} open now · {{ countdown.left_after_today }} sessions left</div></div>
     <div class="tile"><div class="l">Cash allocation</div><div class="v">{{ '%.0f'|format(a.cash_pct) }}%</div><div class="s">floor {{ c.min_cash_pct|round(0)|int }}% · {{ a.cash|usd0 }}</div></div>
     <div class="tile"><div class="l">Worst drawdown</div><div class="v {{ 'neg' if p.max_drawdown_pct < 0 }}">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div><div class="s">automatic sell-all at −{{ c.total_loss_flatten_pct }}%</div></div>
     <div class="tile"><div class="l">Rule breaches</div><div class="v {{ 'pos' if p.breaches == 0 else 'neg' }}">{{ p.breaches }}</div><div class="s">{{ 'every order within committee limits' if p.breaches == 0 else 'see investment head terminal' }}</div></div>

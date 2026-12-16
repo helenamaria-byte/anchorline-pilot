@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool, StaticPool
 
 from .settings import settings
-from .timeutil import iso, now_utc
+from .timeutil import iso, now_utc, parse_iso
 
 md = MetaData()
 
@@ -285,6 +285,22 @@ def kv_set(key: str, value: Any) -> None:
 def claim(name: str) -> bool:
     """Once-only lock (e.g. 'report:2026-12-14'). True if this caller got it."""
     return try_insert(locks, {"name": name, "created_at": iso(now_utc())})
+
+
+def lease(name: str, ttl_s: float) -> bool:
+    """Exclusive, self-expiring lock: True if this caller holds `name` now. A holder that died (serverless
+    timeout) loses it after ttl_s, so one crash can never block the job forever. Release with release()."""
+    if claim(name):
+        return True
+    r = one(select(locks.c.created_at).where(locks.c.name == name))
+    if r is None:
+        return claim(name)
+    started = parse_iso(r["created_at"])
+    if started is None or (now_utc() - started).total_seconds() > ttl_s:
+        # steal only the exact stale row we saw, so two stealers cannot both win
+        if run(delete(locks).where(locks.c.name == name).where(locks.c.created_at == r["created_at"])) == 1:
+            return claim(name)
+    return False
 
 
 def release(name: str) -> None:
